@@ -22,7 +22,7 @@ option(XTHREADCOLLECTED_FEATURE                                 "Thread Collecte
 option(XMEMORY_CONTROL_FEATURE                                  "XMemory Control"                                         ON )
 
 
-option(GRP_OPENGL_FEATURE                                       "Graphics Open GL"                                        ON )
+option(GRP_DIRECTBUFFER_FEATURE                                 "Graphics: force direct buffer (no ANGLE/GLES)"            OFF )
 
 option(LINUX_X11_FEATURE                                        "Linux X11"                                               ON )
 #option(LINUX_WAYLAND_FEATURE                                    "Linux WAYLAND"                                           ON )
