@@ -89,7 +89,7 @@ enum UI_VIDEOBUTTONS
 
 #define UI_VIDEO_CAM_DEFAULT_WIDTH                640
 #define UI_VIDEO_CAM_DEFAULT_HEIGHT               480
-#define UI_VIDEO_CAM_DEFAULT_FPS                  15   // fallback; runtime uses APPFLOW_CFG [CAPTURA] fps
+#define UI_VIDEO_CAM_DEFAULT_FPS                  15   // fallback; runtime uses APPFLOW_CFG [capture] fps
 #define UI_VIDEO_CAM_FPS_MIN                      10
 #define UI_VIDEO_CAM_FPS_MAX                      30
 #define UI_VIDEO_CAM_FPS_STEP                     5
@@ -147,6 +147,7 @@ class GRP2DCANVAS;
 class GRPVIDEOFILE;
 class DIOCAMERA;
 class DIOCAMERAFRAME;
+class DIOCAMERARESOLUTION;
 class DIOCAMERAENUMDEVICES;
 class DIOCAMERADEVICE;
 class UI_VIDEO_CFG;
@@ -219,7 +220,14 @@ class UI_VIDEO : public APPFLOWGRAPHICS, public XFSMACHINE
     bool                            Camera_UpdatePreview                    (GRP2DCANVAS* canvas);
     bool                            Camera_LoadFrameBitmap                  (DIOCAMERAFRAME& frame);
     XDWORD                          Camera_GetCaptureFPS                    ();
+    XDWORD                          Camera_GetCaptureWidth                  ();
+    XDWORD                          Camera_GetCaptureHeight                 ();
     int                             Camera_GetCaptureOrientCCW              ();
+    XCHAR*                          Camera_ResolutionClassLabel             (XDWORD width, XDWORD height);
+    bool                            Camera_FormatResolutionLabel            (XDWORD width, XDWORD height, XSTRING& out);
+    bool                            Camera_CollectResolutions               (XVECTOR<DIOCAMERARESOLUTION*>& resolutions);
+    bool                            Camera_RefreshResolutionCombo           ();
+    bool                            Camera_ApplyPickedResolution            ();
     bool                            Camera_CycleFPS                         ();
     bool                            Camera_CycleOrientation                 ();
     bool                            Camera_PersistCaptureCFG                ();
@@ -263,6 +271,7 @@ class UI_VIDEO : public APPFLOWGRAPHICS, public XFSMACHINE
     bool                            exitapp;
 
     UI_ELEMENT_COMBO*               combo_cameras;
+    UI_ELEMENT_COMBO*               combo_cam_res;
     UI_ELEMENT_COMBO*               combo_videos;
     UI_ELEMENT*                     preview_camera;
     UI_ELEMENT_VIDEO*               preview_playback;

@@ -64,46 +64,57 @@
       <element name="live_ov_cam" type="text" xpos="0" ypos="0" sizefont="10" color="color_ink" visible="false">CAM -- - --:--:--</element>
       <element name="live_ov_res" type="text" xpos="0" ypos="0" sizefont="10" color="color_ink" visible="false">-- x --</element>
 
-      <!-- Controls vertically centered in the 52px band under the preview (row h≈28). -->
-      <element name="live_meta" type="text" xpos="270" ypos="20" sizefont="11" color="color_muted">-- FPS · --</element>
+      <!-- Controls in the 52px band under the preview. Height 32 matches REPRODUCCION transport. -->
+      <!-- live_meta retired: FPS + resolution class live on btn_cam_fps / combo_cam_res. -->
+      <element name="live_meta" type="text" xpos="0" ypos="0" width="1" height="1" visible="false" sizefont="11" color="color_muted"></element>
       <element name="live_res" type="text" xpos="0" ypos="0" width="1" height="1" visible="false" sizefont="10" color="color_muted">-- x --</element>
 
-      <element name="combo_cameras" type="combo" xpos="16" ypos="14" width="240" height="24"
+      <element name="combo_cameras" type="combo" xpos="16" ypos="8" width="185" height="32"
                sizefont="10" maxsizetext="128" editable="false"
                selectablestatus="active" roundrect="4" border-width="1" border-color="color_border"
                bckgrdcolor="color_panel_hi" color="color_ink">(cameras)</element>
 
-      <!-- No visiblelimit: skin preselect plate is light; hover wash applied in UI_UpdateTransportChrome. -->
-      <!-- Capture FPS (10..30 step 5) and orientation CCW — persisted in ui_video.ini [CAPTURA]. -->
-      <element name="btn_cam_fps" type="button" xpos="344" ypos="12" width="44" height="28"
+      <!-- editable=false like combo_cameras; with ≤1 mode the chevron strip is hidden (CanOpenMenu). -->
+      <element name="combo_cam_res" type="combo" xpos="209" ypos="8" width="128" height="32"
+               sizefont="10" maxsizetext="64" editable="false"
+               selectablestatus="active" roundrect="4" border-width="1" border-color="color_border"
+               bckgrdcolor="color_panel_hi" color="color_ink">640x480 SD</element>
+
+      <!-- ypos=14: shared baseline (VectorFont); optical mid ≈ h/2 − 0.22×sizefont in a 32px face. -->
+      <element name="btn_cam_fps" type="button" xpos="345" ypos="8" width="40" height="32"
                selectablestatus="active" allocationtext="none" sizefont="10" roundrect="4"
                bckgrdcolor="color_btn" color="color_ink" border-width="1" border-color="color_border">
-        <element name="tx" type="text" xpos="center" ypos="center" sizefont="10" color="color_ink">15</element>
-      </element>
-      <element name="btn_cam_rot" type="button" xpos="392" ypos="12" width="40" height="28"
-               selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
-               bckgrdcolor="color_btn" color="color_ink" border-width="1" border-color="color_border">
-        <element name="tx" type="text" xpos="center" ypos="center" sizefont="11" color="color_ink">0°</element>
+        <element name="tx" type="text" xpos="center" ypos="14" sizefont="10" color="color_ink">15</element>
+        <element name="lbl_cam_fps" type="text" xpos="48" ypos="14" sizefont="10" color="color_muted">FPS</element>
       </element>
 
-      <element name="btn_record" type="button" xpos="440" ypos="12" width="110" height="28"
+      <element name="btn_cam_rot" type="button" xpos="424" ypos="8" width="40" height="32"
+               selectablestatus="active" allocationtext="none" sizefont="10" roundrect="4"
+               bckgrdcolor="color_btn" color="color_ink" border-width="1" border-color="color_border">
+        <element name="tx" type="text" xpos="center" ypos="14" sizefont="10" color="color_ink">0°</element>
+        <element name="lbl_cam_rot" type="text" xpos="48" ypos="14" sizefont="10" color="color_muted">Rotacion</element>
+      </element>
+
+      <!-- Record/enlarge: right edge at panel_live−16 (same inset as combo_cameras left). -->
+      <element name="btn_record" type="button" xpos="584" ypos="8" width="40" height="32"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_rec" color="color_ink" border-width="1" border-color="color_border">
-        <element name="tx" type="text" xpos="center" ypos="center" sizefont="11" color="color_ink">Grabar</element>
+        <element name="ic_record" type="animation" xpos="8" ypos="4">
+          <image width="24" height="24">icons/record.png</image>
+          <image width="24" height="24">icons/stop.svg</image>
+        </element>
       </element>
 
       <element name="btn_stoprec" type="button" xpos="0" ypos="0" width="1" height="1"
                selectablestatus="deactive" allocationtext="none" visible="false"
                bckgrdcolor="color_bg" color="color_bg"></element>
 
-      <element name="btn_enlarge" type="button" xpos="560" ypos="12" width="112" height="28"
+      <element name="btn_enlarge" type="button" xpos="632" ypos="8" width="40" height="32"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_btn" color="color_ink" border-width="1" border-color="color_border">
-        <!-- Icon 20px + label optically centered together (text baseline sits lower than icon box). -->
-        <element name="ic_enlarge" type="animation" xpos="10" ypos="4">
-          <image width="20" height="20">icons/fullscreen.svg</image>
+        <element name="ic_enlarge" type="animation" xpos="8" ypos="4">
+          <image width="24" height="24">icons/fullscreen.svg</image>
         </element>
-        <element name="tx" type="text" xpos="36" ypos="12" sizefont="11" color="color_ink">Ampliar</element>
       </element>
     </element>
 

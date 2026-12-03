@@ -121,11 +121,14 @@ bool UI_VIDEO_CFG::DoVariableMapping()
       return false;
     }
 
-  AddRemark(UI_VIDEOCFG_SECTION_CAPTURA, NL("--------------------------------------------------------------------------------------------------------------------------------------------"), 0, 1);
-  AddRemark(UI_VIDEOCFG_SECTION_CAPTURA, NL(" Capture section: shared FPS and orientation for all cameras"), 0, 2);
+  AddRemark(UI_VIDEOCFG_SECTION_CAPTURE, NL("--------------------------------------------------------------------------------------------------------------------------------------------"), 0, 1);
+  AddRemark(UI_VIDEOCFG_SECTION_CAPTURE, NL(" Capture section: shared FPS, resolution and orientation for all cameras"), 0, 2);
 
-  AddValue(XFILECFG_VALUETYPE_INT, UI_VIDEOCFG_SECTION_CAPTURA, UI_VIDEOCFG_CAPTURA_FPS       , &captura_fps        , NL("Capture / record FPS (10..30 step 5)"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
-  AddValue(XFILECFG_VALUETYPE_INT, UI_VIDEOCFG_SECTION_CAPTURA, UI_VIDEOCFG_CAPTURA_ORIENT_CCW, &captura_orient_ccw , NL("Capture orientation CCW degrees (0/90/180/270; 0 = landscape)"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_INT    , UI_VIDEOCFG_SECTION_CAPTURE, UI_VIDEOCFG_CAPTURE_FPS            , &capture_fps            , NL("Capture / record FPS (10..30 step 5)"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_INT    , UI_VIDEOCFG_SECTION_CAPTURE, UI_VIDEOCFG_CAPTURE_ORIENT_CCW     , &capture_orient_ccw     , NL("Capture orientation CCW degrees (0/90/180/270; 0 = landscape)"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_INT    , UI_VIDEOCFG_SECTION_CAPTURE, UI_VIDEOCFG_CAPTURE_WIDTH          , &capture_width          , NL("Preferred capture width (native mode when available)"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_INT    , UI_VIDEOCFG_SECTION_CAPTURE, UI_VIDEOCFG_CAPTURE_HEIGHT         , &capture_height         , NL("Preferred capture height (native mode when available)"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_BOOLEAN, UI_VIDEOCFG_SECTION_CAPTURE, UI_VIDEOCFG_CAPTURE_ALLRESOLUTIONS , &capture_allresolutions , NL("yes = show common capture sizes plus native; no = native modes only (ini-only)"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
 
   return true;
 }
@@ -172,8 +175,11 @@ bool UI_VIDEO_CFG::DoDefault()
   log_maxsize                           = 3000;
   log_reductionpercent                  = 10;
 
-  captura_fps                           = UI_VIDEOCFG_CAPTURA_FPS_DEFAULT;
-  captura_orient_ccw                    = UI_VIDEOCFG_CAPTURA_ORIENT_DEFAULT;
+  capture_fps                           = UI_VIDEOCFG_CAPTURE_FPS_DEFAULT;
+  capture_orient_ccw                    = UI_VIDEOCFG_CAPTURE_ORIENT_DEFAULT;
+  capture_width                         = UI_VIDEOCFG_CAPTURE_WIDTH_DEFAULT;
+  capture_height                        = UI_VIDEOCFG_CAPTURE_HEIGHT_DEFAULT;
+  capture_allresolutions                = UI_VIDEOCFG_CAPTURE_ALLRESOLUTIONS_DEFAULT;
 
   //------------------------------------------------------------------------------
 
@@ -192,7 +198,7 @@ bool UI_VIDEO_CFG::DoDefault()
 *---------------------------------------------------------------------------------------------------------------------*/
 int UI_VIDEO_CFG::GetCaptureFPS()
 {
-  return captura_fps;
+  return capture_fps;
 }
 
 
@@ -207,7 +213,7 @@ int UI_VIDEO_CFG::GetCaptureFPS()
 *---------------------------------------------------------------------------------------------------------------------*/
 void UI_VIDEO_CFG::SetCaptureFPS(int fps)
 {
-  captura_fps = fps;
+  capture_fps = fps;
   NormalizeCaptureValues();
 }
 
@@ -223,7 +229,7 @@ void UI_VIDEO_CFG::SetCaptureFPS(int fps)
 *---------------------------------------------------------------------------------------------------------------------*/
 int UI_VIDEO_CFG::GetCaptureOrientCCW()
 {
-  return captura_orient_ccw;
+  return capture_orient_ccw;
 }
 
 
@@ -238,15 +244,95 @@ int UI_VIDEO_CFG::GetCaptureOrientCCW()
 *---------------------------------------------------------------------------------------------------------------------*/
 void UI_VIDEO_CFG::SetCaptureOrientCCW(int degrees_ccw)
 {
-  captura_orient_ccw = degrees_ccw;
+  capture_orient_ccw = degrees_ccw;
   NormalizeCaptureValues();
 }
 
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
+* @fn         int UI_VIDEO_CFG::GetCaptureWidth()
+* @brief      Preferred capture width.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+int UI_VIDEO_CFG::GetCaptureWidth()
+{
+  return capture_width;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void UI_VIDEO_CFG::SetCaptureWidth(int width)
+* @brief      Store preferred capture width (persisted on Save).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+void UI_VIDEO_CFG::SetCaptureWidth(int width)
+{
+  capture_width = width;
+  NormalizeCaptureValues();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         int UI_VIDEO_CFG::GetCaptureHeight()
+* @brief      Preferred capture height.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+int UI_VIDEO_CFG::GetCaptureHeight()
+{
+  return capture_height;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void UI_VIDEO_CFG::SetCaptureHeight(int height)
+* @brief      Store preferred capture height (persisted on Save).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+void UI_VIDEO_CFG::SetCaptureHeight(int height)
+{
+  capture_height = height;
+  NormalizeCaptureValues();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO_CFG::GetCaptureAllResolutions()
+* @brief      When true, resolution combo includes common presets plus native modes.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO_CFG::GetCaptureAllResolutions()
+{
+  return capture_allresolutions;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void UI_VIDEO_CFG::SetCaptureAllResolutions(bool enable)
+* @brief      Store allresolutions flag (ini-only; no UI control).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+void UI_VIDEO_CFG::SetCaptureAllResolutions(bool enable)
+{
+  capture_allresolutions = enable;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
 * @fn         bool UI_VIDEO_CFG::NormalizeCaptureValues()
-* @brief      Clamps FPS to {10,15,20,25,30} and orientation to {0,90,180,270}.
+* @brief      Clamps FPS to {10,15,20,25,30}, orientation to {0,90,180,270}, and resolution minima.
 * @ingroup    EXAMPLES
 *
 * @return     bool : true if a value was corrected.
@@ -256,19 +342,28 @@ bool UI_VIDEO_CFG::NormalizeCaptureValues()
 {
   bool changed = false;
 
-  int fps = captura_fps;
+  int fps = capture_fps;
   if(fps < 10) fps = 10;
   if(fps > 30) fps = 30;
   fps = ((fps + 2) / 5) * 5;   // nearest step of 5
   if(fps < 10) fps = 10;
   if(fps > 30) fps = 30;
-  if(fps != captura_fps) { captura_fps = fps; changed = true; }
+  if(fps != capture_fps) { capture_fps = fps; changed = true; }
 
-  int orient = captura_orient_ccw % 360;
+  int orient = capture_orient_ccw % 360;
   if(orient < 0) orient += 360;
   orient = ((orient + 45) / 90) * 90;
   if(orient >= 360) orient = 0;
-  if(orient != captura_orient_ccw) { captura_orient_ccw = orient; changed = true; }
+  if(orient != capture_orient_ccw) { capture_orient_ccw = orient; changed = true; }
+
+  int w = capture_width;
+  int h = capture_height;
+  if(w < 160) w = UI_VIDEOCFG_CAPTURE_WIDTH_DEFAULT;
+  if(h < 120) h = UI_VIDEOCFG_CAPTURE_HEIGHT_DEFAULT;
+  if(w > 7680) w = 7680;
+  if(h > 4320) h = 4320;
+  if(w != capture_width)  { capture_width  = w; changed = true; }
+  if(h != capture_height) { capture_height = h; changed = true; }
 
   return changed;
 }
@@ -325,6 +420,9 @@ UI_VIDEO_CFG::~UI_VIDEO_CFG()
 *---------------------------------------------------------------------------------------------------------------------*/
 void UI_VIDEO_CFG::Clean()
 {
-  captura_fps        = UI_VIDEOCFG_CAPTURA_FPS_DEFAULT;
-  captura_orient_ccw = UI_VIDEOCFG_CAPTURA_ORIENT_DEFAULT;
+  capture_fps            = UI_VIDEOCFG_CAPTURE_FPS_DEFAULT;
+  capture_orient_ccw     = UI_VIDEOCFG_CAPTURE_ORIENT_DEFAULT;
+  capture_width          = UI_VIDEOCFG_CAPTURE_WIDTH_DEFAULT;
+  capture_height         = UI_VIDEOCFG_CAPTURE_HEIGHT_DEFAULT;
+  capture_allresolutions = UI_VIDEOCFG_CAPTURE_ALLRESOLUTIONS_DEFAULT;
 }

@@ -36,12 +36,18 @@
 
 #define UI_VIDEOCFG_SECTIONGENERAL              NL("general")
 
-#define UI_VIDEOCFG_SECTION_CAPTURA             NL("CAPTURA")
-#define UI_VIDEOCFG_CAPTURA_FPS                 NL("fps")
-#define UI_VIDEOCFG_CAPTURA_ORIENT_CCW          NL("orient_ccw")
+#define UI_VIDEOCFG_SECTION_CAPTURE             NL("capture")
+#define UI_VIDEOCFG_CAPTURE_FPS                 NL("fps")
+#define UI_VIDEOCFG_CAPTURE_ORIENT_CCW          NL("orient_ccw")
+#define UI_VIDEOCFG_CAPTURE_WIDTH               NL("width")
+#define UI_VIDEOCFG_CAPTURE_HEIGHT              NL("height")
+#define UI_VIDEOCFG_CAPTURE_ALLRESOLUTIONS      NL("allresolutions")
 
-#define UI_VIDEOCFG_CAPTURA_FPS_DEFAULT         15
-#define UI_VIDEOCFG_CAPTURA_ORIENT_DEFAULT      0
+#define UI_VIDEOCFG_CAPTURE_FPS_DEFAULT         15
+#define UI_VIDEOCFG_CAPTURE_ORIENT_DEFAULT      0
+#define UI_VIDEOCFG_CAPTURE_WIDTH_DEFAULT       640
+#define UI_VIDEOCFG_CAPTURE_HEIGHT_DEFAULT      480
+#define UI_VIDEOCFG_CAPTURE_ALLRESOLUTIONS_DEFAULT  false
 
 /*---- CLASS ---------------------------------------------------------------------------------------------------------*/
 
@@ -62,6 +68,15 @@ class UI_VIDEO_CFG : public APPFLOWCFG
     int                             GetCaptureOrientCCW                     ();
     void                            SetCaptureOrientCCW                     (int degrees_ccw);
 
+    int                             GetCaptureWidth                         ();
+    void                            SetCaptureWidth                         (int width);
+
+    int                             GetCaptureHeight                        ();
+    void                            SetCaptureHeight                        (int height);
+
+    bool                            GetCaptureAllResolutions                ();
+    void                            SetCaptureAllResolutions                (bool enable);
+
     bool                            NormalizeCaptureValues                  ();
 
   private:
@@ -76,8 +91,11 @@ class UI_VIDEO_CFG : public APPFLOWCFG
 
     static UI_VIDEO_CFG*            instance;
 
-    int                             captura_fps;          // 10..30 step 5
-    int                             captura_orient_ccw;   // 0/90/180/270 — same for all cameras (0 = landscape)
+    int                             capture_fps;            // 10..30 step 5
+    int                             capture_orient_ccw;     // 0/90/180/270 — same for all cameras (0 = landscape)
+    int                             capture_width;          // preferred capture width
+    int                             capture_height;         // preferred capture height
+    bool                            capture_allresolutions; // ini-only: merge common presets into res combo
 };
 
 

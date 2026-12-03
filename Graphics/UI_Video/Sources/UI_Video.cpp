@@ -89,6 +89,7 @@
 #include "UI_Element_Button.h"
 #include "UI_Element_Option.h"
 #include "UI_Element_Image.h"
+#include "UI_Element_Animation.h"
 #include "UI_Element_Text.h"
 #include "UI_Element_Combo.h"
 #include "UI_Element_Menu.h"
@@ -247,7 +248,7 @@ bool UI_VIDEO::AppProc_Ini()
 
   APPFLOW_EXTENDED.APPStart(&APPFLOW_CFG);
 
-  // [CAPTURA] fps + orient_ccw from ui_video.ini (defaults applied in UI_VIDEO_CFG::DoDefault).
+  // [capture] fps + orient_ccw from ui_video.ini (defaults applied in UI_VIDEO_CFG::DoDefault).
   camera_orient_ccw = Camera_GetCaptureOrientCCW();
 
   SetEvent(UI_VIDEO_XFSMEVENT_INI);
@@ -580,9 +581,10 @@ bool UI_VIDEO::UpdateInput()
           const bool skip_click = recs_scrolled || GEN_USERINTERFACE.ScrollBar_IsDragging();
           recs_scrolled = false;
 
-          // While the cameras popup is open, never let EditText_OnPointer consume the release —
+          // While a capture combo popup is open, never let EditText_OnPointer consume the release —
           // the combo field AABB sits under the seam and would swallow option clicks.
-          const bool cameras_menu_open_click = (combo_cameras && combo_cameras->IsMenuVisible());
+          const bool cameras_menu_open_click = (combo_cameras && combo_cameras->IsMenuVisible()) ||
+                                              (combo_cam_res && combo_cam_res->IsMenuVisible());
           if(!edit_owned && !cameras_menu_open_click)
             {
               edit_owned = GEN_USERINTERFACE.EditText_OnPointer(now_cursor_x, now_cursor_y, false);
@@ -731,6 +733,7 @@ bool UI_VIDEO::Ini_UserInterface(bool on)
       GEN_USERINTERFACE.DelInstance();
 
       combo_cameras     = NULL;
+      combo_cam_res     = NULL;
       combo_videos      = NULL;
       preview_camera    = NULL;
       preview_playback  = NULL;
@@ -789,7 +792,9 @@ bool UI_VIDEO::Ini_UserInterface(bool on)
 bool UI_VIDEO::UI_BindElements()
 {
   combo_cameras    = (UI_ELEMENT_COMBO*)GEN_USERINTERFACE.Element_Get(NL("combo_cameras"), UI_ELEMENT_TYPE_COMBO);
+  combo_cam_res    = (UI_ELEMENT_COMBO*)GEN_USERINTERFACE.Element_Get(NL("combo_cam_res"), UI_ELEMENT_TYPE_COMBO);
   combo_videos     = (UI_ELEMENT_COMBO*)GEN_USERINTERFACE.Element_Get(NL("combo_videos") , UI_ELEMENT_TYPE_COMBO);
+  if(combo_cam_res) combo_cam_res->SetTextEditable(false);
   preview_camera   = GEN_USERINTERFACE.Element_Get(NL("cam_preview") , UI_ELEMENT_TYPE_FORM);
   preview_playback = (UI_ELEMENT_VIDEO*)GEN_USERINTERFACE.Element_Get(NL("play_preview"), UI_ELEMENT_TYPE_VIDEO);
   play_progress    = (UI_ELEMENT_PROGRESSBAR*)GEN_USERINTERFACE.Element_Get(NL("play_progress"), UI_ELEMENT_TYPE_PROGRESSBAR);
@@ -961,7 +966,7 @@ bool UI_VIDEO::UI_CacheTransportIcons()
       { NL("icons/forward.svg")   , 24.0, 24.0 },
       { NL("icons/next.svg")      , 24.0, 24.0 },
       { NL("icons/fullscreen.svg"), 24.0, 24.0 },
-      { NL("icons/fullscreen.svg"), 20.0, 20.0 },
+      { NL("icons/record.png")    , 24.0, 24.0 },
     };
 
   GRPPROPERTYMODE mode = canvas->GetMode();
@@ -1778,7 +1783,9 @@ bool UI_VIDEO::UI_UpdatePreviewOverlays()
           GEN_XFACTORY.DeleteDateTime(dt);
         }
       camlabel.Format(NL("CAM %s - %s"), camid.Get(), timestr.Get());
-      reslabel.Format(NL("%u x %u"), camerawidth ? camerawidth : UI_VIDEO_CAM_DEFAULT_WIDTH, cameraheight ? cameraheight : UI_VIDEO_CAM_DEFAULT_HEIGHT);
+      Camera_FormatResolutionLabel(camerawidth ? camerawidth : Camera_GetCaptureWidth(),
+                                   cameraheight ? cameraheight : Camera_GetCaptureHeight(),
+                                   reslabel);
     }
    else
     {
@@ -1972,20 +1979,19 @@ bool UI_VIDEO::UI_UpdateStatus()
       GEN_USERINTERFACE.Elements_SetToRedraw(badgetxt);
     }
 
-  XSTRING meta;
   XSTRING res;
   if(camok)
     {
-      meta.Format(NL("%u FPS · HD"), Camera_GetCaptureFPS());
-      res.Format(NL("%u x %u"), camerawidth ? camerawidth : UI_VIDEO_CAM_DEFAULT_WIDTH, cameraheight ? cameraheight : UI_VIDEO_CAM_DEFAULT_HEIGHT);
+      const XDWORD rw = camerawidth  ? camerawidth  : Camera_GetCaptureWidth();
+      const XDWORD rh = cameraheight ? cameraheight : Camera_GetCaptureHeight();
+      Camera_FormatResolutionLabel(rw, rh, res);
     }
    else
     {
-      meta = NL("-- FPS · --");
-      res  = NL("-- x --");
+      res = NL("-- x --");
     }
-  UI_SetText(NL("live_meta"), meta.Get());
   UI_SetText(NL("live_res"), res.Get());
+  Camera_UpdateCaptureChrome();
 
   XCHAR* playlabel = NL("STOP");
   if(preview_playback)
@@ -2020,7 +2026,8 @@ bool UI_VIDEO::UI_UpdateTransportChrome()
 {
   static XCHAR* transport[] = {
     NL("btn_prev"), NL("btn_rewind"), NL("btn_play"), NL("btn_stop"),
-    NL("btn_forward"), NL("btn_next"), NL("btn_fullscreen"), NL("btn_enlarge")
+    NL("btn_forward"), NL("btn_next"), NL("btn_fullscreen"), NL("btn_enlarge"),
+    NL("btn_cam_fps"), NL("btn_cam_rot")
   };
 
   for(XDWORD i=0; i<(XDWORD)(sizeof(transport)/sizeof(transport[0])); i++)
@@ -2042,18 +2049,20 @@ bool UI_VIDEO::UI_UpdateTransportChrome()
   UI_ELEMENT* btnrec = GEN_USERINTERFACE.Element_Get(NL("btn_record"), UI_ELEMENT_TYPE_BUTTON);
   if(btnrec)
     {
+      // One animation, two frames (same pattern as checkbox): idle = record.png, recording = stop.svg.
       if(btnrec->GetComposeElements())
         {
           for(XDWORD i=0; i<btnrec->GetComposeElements()->GetSize(); i++)
             {
               UI_ELEMENT* child = btnrec->GetComposeElements()->Get(i);
-              if(!child || !child->GetName() || child->GetName()->Compare(NL("tx"), true)) continue;
-              UI_ELEMENT_TEXT* rectx = (UI_ELEMENT_TEXT*)child;
-              if(rectx->GetText())
-                {
-                  rectx->GetText()->Set(recording ? NL("Detener") : NL("Grabar"));
-                  GEN_USERINTERFACE.Elements_SetToRedraw(rectx);
-                }
+              if(!child || !child->GetName()) continue;
+              if(child->GetName()->Compare(NL("ic_record"), true)) continue;
+              if(child->GetType() != UI_ELEMENT_TYPE_ANIMATION) continue;
+
+              UI_ELEMENT_ANIMATION* anim = (UI_ELEMENT_ANIMATION*)child;
+              anim->IndexImage_Set(recording ? 1 : 0);
+              child->SetVisible(true);
+              GEN_USERINTERFACE.Elements_SetToRedraw(child);
             }
         }
 
@@ -2609,9 +2618,27 @@ bool UI_VIDEO::DrawFrame()
   UI_UpdateStatus();
   UI_UpdateTimeline();
 
+  // Upward combo menus sit over cam_preview. Hide that opaque plate BEFORE Update
+  // paints, otherwise the menu is drawn under the black preview AABB.
+  {
+    const bool capture_menu_open = (combo_cameras && combo_cameras->IsMenuVisible()) ||
+                                   (combo_cam_res && combo_cam_res->IsMenuVisible());
+    if(preview_camera)
+      {
+        if(capture_menu_open && preview_camera->IsVisible())
+          {
+            preview_camera->SetVisible(false);
+          }
+         else if(!capture_menu_open && !preview_camera->IsVisible())
+          {
+            preview_camera->SetVisible(true);
+          }
+      }
+  }
+
   // Size the black preview plates to the fitted video BEFORE Update paints them.
   #ifdef DIO_CAMERA_ACTIVE
-  if(camera && camera->IsActive() && camerawidth > 0 && cameraheight > 0 && preview_camera)
+  if(camera && camera->IsActive() && camerawidth > 0 && cameraheight > 0 && preview_camera && preview_camera->IsVisible())
     {
       Preview_FitElementToSource(preview_camera, cam_slot_x, cam_slot_y, cam_slot_w, cam_slot_h,
                                  (int)camerawidth, (int)cameraheight);
@@ -2739,10 +2766,11 @@ bool UI_VIDEO::DrawFrame()
     }
 
   // Camera blit after UI (playback is drawn by UI_ELEMENT_VIDEO inside Update).
-  // The cameras combo opens over cam_preview. Blitting every frame after Update would
-  // erase the dropdown plate — skip the blit while open, but keep the stall watchdog
-  // alive so HotplugUpdate does not spam close/reopen ("Camara reconectada").
-  const bool cameras_menu_open = (combo_cameras && combo_cameras->IsMenuVisible());
+  // Cameras + resolution combos open upward over cam_preview. Blitting every frame
+  // after Update would erase the dropdown plate — skip the blit while either is open,
+  // but keep the stall watchdog alive so HotplugUpdate does not spam close/reopen.
+  const bool cameras_menu_open = (combo_cameras && combo_cameras->IsMenuVisible()) ||
+                                 (combo_cam_res && combo_cam_res->IsMenuVisible());
   if(cameras_menu_was_open && !cameras_menu_open)
     {
       // Menu just closed: force live panel + preview to repaint over any leftover plate.
@@ -2757,10 +2785,22 @@ bool UI_VIDEO::DrawFrame()
 
   if(cameras_menu_open)
     {
+      // Hide the opaque preview plate so upward combo menus are not covered by it
+      // (compose draw order alone still left the menu under the black cam_preview AABB).
+      if(preview_camera && preview_camera->IsVisible())
+        {
+          preview_camera->SetVisible(false);
+          GEN_USERINTERFACE.Elements_SetToRedraw(preview_camera->GetFather() ? preview_camera->GetFather() : preview_camera, true);
+        }
       Camera_MarkFrameAlive();
     }
    else
     {
+      if(preview_camera && !preview_camera->IsVisible())
+        {
+          preview_camera->SetVisible(true);
+          GEN_USERINTERFACE.Elements_SetToRedraw(preview_camera, true);
+        }
       Camera_UpdatePreview(canvas);
       UI_DrawPreviewOverlays();
       if(preview_camera) GEN_USERINTERFACE.Elements_SetToRedraw(preview_camera, true);
@@ -3315,31 +3355,40 @@ bool UI_VIDEO::Camera_ApplyPickedComboItem()
 *---------------------------------------------------------------------------------------------------------------------*/
 bool UI_VIDEO::Camera_TryPickOpenMenuOption(int design_x, int design_y)
 {
-  if(!combo_cameras || !combo_cameras->IsMenuVisible()) return false;
+  UI_ELEMENT_COMBO* combos[2] = { combo_cameras, combo_cam_res };
 
-  UI_ELEMENT_MENU* menu = combo_cameras->Get_UIMenu();
-  if(!menu || !menu->IsVisible() || !menu->GetComposeElements()) return false;
-
-  UI_ELEMENT* hit = NULL;
-  for(XDWORD i=0; i<menu->GetComposeElements()->GetSize(); i++)
+  for(int c = 0; c < 2; c++)
     {
-      UI_ELEMENT* child = menu->GetComposeElements()->Get(i);
-      if(!child || child->GetType() != UI_ELEMENT_TYPE_OPTION || !child->GetBoundaryLine()) continue;
+      UI_ELEMENT_COMBO* combo = combos[c];
+      if(!combo || !combo->IsMenuVisible()) continue;
 
-      UI_BOUNDARYLINE bline;
-      bline.x      = child->GetXPositionWithScroll();
-      bline.y      = child->GetYPositionWithScroll();
-      bline.width  = child->GetBoundaryLine()->width;
-      bline.height = child->GetBoundaryLine()->height;
-      if(!bline.IsWithin(design_x, design_y)) continue;
-      hit = child;
+      UI_ELEMENT_MENU* menu = combo->Get_UIMenu();
+      if(!menu || !menu->IsVisible() || !menu->GetComposeElements()) continue;
+
+      UI_ELEMENT* hit = NULL;
+      for(XDWORD i=0; i<menu->GetComposeElements()->GetSize(); i++)
+        {
+          UI_ELEMENT* child = menu->GetComposeElements()->Get(i);
+          if(!child || child->GetType() != UI_ELEMENT_TYPE_OPTION || !child->GetBoundaryLine()) continue;
+
+          UI_BOUNDARYLINE bline;
+          bline.x      = child->GetXPositionWithScroll();
+          bline.y      = child->GetYPositionWithScroll();
+          bline.width  = child->GetBoundaryLine()->width;
+          bline.height = child->GetBoundaryLine()->height;
+          if(!bline.IsWithin(design_x, design_y)) continue;
+          hit = child;
+        }
+
+      if(!hit) continue;
+
+      if(!combo->ApplyMenuOption(hit)) return false;
+      if(combo == combo_cameras) Camera_ApplyPickedComboItem();
+       else if(combo == combo_cam_res) Camera_ApplyPickedResolution();
+      return true;
     }
 
-  if(!hit) return false;
-
-  if(!combo_cameras->ApplyMenuOption(hit)) return false;
-  Camera_ApplyPickedComboItem();
-  return true;
+  return false;
 }
 
 
@@ -3360,68 +3409,169 @@ bool UI_VIDEO::Camera_OpenSelected()
 
   Camera_ResolveSelectedFromList();
 
-  // Already streaming this device — do not tear down/reopen (looks like "USB no cambia").
-  if(camera && camera->IsActive())
+  // Same device short-circuit only when capture mode already matches. Otherwise a
+  // resolution/FPS pick (Camera_ApplyPickedResolution / Camera_CycleFPS) would
+  // Close+OpenSelected and still no-op here if IsActive flickered, or would leave
+  // CFG updated while the MF stream stayed on the previous native mode.
+  if(camera && camera->IsActive() && camera->GetConfig())
     {
-      XSTRING* cur = camera->GetConfig() ? camera->GetConfig()->GetDeviceID() : NULL;
+      XSTRING* cur = camera->GetConfig()->GetDeviceID();
       if(cur && !cur->Compare(cameraselectedid.Get(), true))
         {
-          if(combo_cameras && combo_cameras->GetText())
+          const XDWORD want_w   = Camera_GetCaptureWidth();
+          const XDWORD want_h   = Camera_GetCaptureHeight();
+          const XDWORD want_fps = Camera_GetCaptureFPS();
+          const XDWORD have_w   = camera->GetConfig()->GetWidth();
+          const XDWORD have_h   = camera->GetConfig()->GetHeight();
+          const XDWORD have_fps = camera->GetConfig()->GetFPS();
+          const bool mode_ok = (want_w == have_w && want_h == have_h && want_fps == have_fps &&
+                                want_w == camerawidth && want_h == cameraheight);
+          if(mode_ok)
             {
-              const int nitems = combo_cameras->GetItemCount();
-              for(int i=0; i<nitems; i++)
+              if(combo_cameras && combo_cameras->GetText())
                 {
-                  UI_ELEMENT_COMBO_ITEM* item = combo_cameras->GetItem(i);
-                  if(!item) continue;
-                  if(item->value.Compare(cameraselectedid.Get(), true) != 0) continue;
-                  if(!item->display.IsEmpty()) combo_cameras->GetText()->Set(item->display.Get());
-                  break;
+                  const int nitems = combo_cameras->GetItemCount();
+                  for(int i=0; i<nitems; i++)
+                    {
+                      UI_ELEMENT_COMBO_ITEM* item = combo_cameras->GetItem(i);
+                      if(!item) continue;
+                      if(item->value.Compare(cameraselectedid.Get(), true) != 0) continue;
+                      if(!item->display.IsEmpty()) combo_cameras->GetText()->Set(item->display.Get());
+                      break;
+                    }
                 }
+              Camera_MarkFrameAlive();
+              return true;
             }
-          Camera_MarkFrameAlive();
-          return true;
         }
     }
 
   Camera_Close();
 
-  DIOCAMERACONFIG config;
-  config.SetType(DIOCAMERA_TYPE_USB_WEB);
-  (*config.GetDeviceID()) = cameraselectedid;
-  config.SetWidth(UI_VIDEO_CAM_DEFAULT_WIDTH);
-  config.SetHeight(UI_VIDEO_CAM_DEFAULT_HEIGHT);
-  config.SetFPS(Camera_GetCaptureFPS());
-  config.SetPixelFormat(DIOCAMERA_PIXELFORMAT_RGB24);
-
-  camera = GEN_DIOFACTORY.CreateCamera(&config);
-  if(!camera) return false;
-
-  if(!camera->Ini())
+  bool snapped_native = false;
+  for(int open_try = 0; open_try < 2; open_try++)
     {
-      GEN_DIOFACTORY.DeleteCamera(camera);
-      camera = NULL;
-      return false;
+      DIOCAMERACONFIG config;
+      config.SetType(DIOCAMERA_TYPE_USB_WEB);
+      (*config.GetDeviceID()) = cameraselectedid;
+      config.SetWidth(Camera_GetCaptureWidth());
+      config.SetHeight(Camera_GetCaptureHeight());
+      config.SetFPS(Camera_GetCaptureFPS());
+      config.SetPixelFormat(DIOCAMERA_PIXELFORMAT_RGB24);
+
+      camera = GEN_DIOFACTORY.CreateCamera(&config);
+      if(!camera) return false;
+
+      if(!camera->Ini())
+        {
+          GEN_DIOFACTORY.DeleteCamera(camera);
+          camera = NULL;
+          return false;
+        }
+
+      if(!camera->Activate())
+        {
+          camera->End();
+          GEN_DIOFACTORY.DeleteCamera(camera);
+          camera = NULL;
+          return false;
+        }
+
+      // Prefer negotiated size from the backend (MF/V4L2 write it back into config).
+      const XDWORD requested_w = Camera_GetCaptureWidth();
+      const XDWORD requested_h = Camera_GetCaptureHeight();
+      if(camera->GetConfig() && camera->GetConfig()->GetWidth() && camera->GetConfig()->GetHeight())
+        {
+          camerawidth  = camera->GetConfig()->GetWidth();
+          cameraheight = camera->GetConfig()->GetHeight();
+          if(camerawidth == requested_w && cameraheight == requested_h)
+            {
+              // Honored: keep CFG/ini aligned with the live stream.
+              APPFLOW_CFG.SetCaptureWidth((int)camerawidth);
+              APPFLOW_CFG.SetCaptureHeight((int)cameraheight);
+              Camera_PersistCaptureCFG();
+            }
+           else
+            {
+              // Rematch: show live size in UI but keep the preferred WxH in CFG so a
+              // later device/open (or retry) still asks for what the user picked.
+              XSTRING want;
+              XSTRING got;
+              Camera_FormatResolutionLabel(requested_w, requested_h, want);
+              Camera_FormatResolutionLabel(camerawidth, cameraheight, got);
+              XSTRING warn;
+              warn.Format(NL("MF negoció %s (pedido %s)."), got.Get(), want.Get());
+              UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_PURPLE, warn.Get());
+            }
+        }
+       else
+        {
+          camerawidth  = requested_w;
+          cameraheight = requested_h;
+        }
+      cameralastseq = 0;
+      camera_orient_ccw = Camera_GetCaptureOrientCCW();
+
+      // First successful open: if preferred WxH is not a native mode, snap to closest and reopen once.
+      if(open_try == 0 && !snapped_native)
+        {
+          XVECTOR<DIOCAMERARESOLUTION*> modes;
+          bool need_reopen = false;
+          if(Camera_CollectResolutions(modes) && modes.GetSize())
+            {
+              bool found = false;
+              for(XDWORD i = 0; i < modes.GetSize(); i++)
+                {
+                  DIOCAMERARESOLUTION* r = modes.Get(i);
+                  if(!r) continue;
+                  if(r->GetWidth() == camerawidth && r->GetHeight() == cameraheight) { found = true; break; }
+                }
+              if(!found)
+                {
+                  DIOCAMERARESOLUTION* best = modes.Get(0);
+                  const XQWORD prefer = (XQWORD)camerawidth * (XQWORD)cameraheight;
+                  XQWORD bestdelta = (XQWORD)-1;
+                  for(XDWORD i = 0; i < modes.GetSize(); i++)
+                    {
+                      DIOCAMERARESOLUTION* r = modes.Get(i);
+                      if(!r) continue;
+                      const XQWORD px = (XQWORD)r->GetWidth() * (XQWORD)r->GetHeight();
+                      const XQWORD d  = (px > prefer) ? (px - prefer) : (prefer - px);
+                      if(d < bestdelta) { bestdelta = d; best = r; }
+                    }
+                  if(best && (best->GetWidth() != camerawidth || best->GetHeight() != cameraheight))
+                    {
+                      camerawidth  = best->GetWidth();
+                      cameraheight = best->GetHeight();
+                      APPFLOW_CFG.SetCaptureWidth((int)camerawidth);
+                      APPFLOW_CFG.SetCaptureHeight((int)cameraheight);
+                      Camera_PersistCaptureCFG();
+                      need_reopen = true;
+                      snapped_native = true;
+                    }
+                }
+            }
+          modes.DeleteContents();
+          modes.DeleteAll();
+
+          if(need_reopen)
+            {
+              Camera_Close();
+              continue;
+            }
+        }
+
+      break;
     }
 
-  if(!camera->Activate())
-    {
-      camera->End();
-      GEN_DIOFACTORY.DeleteCamera(camera);
-      camera = NULL;
-      return false;
-    }
-
-  camerawidth  = UI_VIDEO_CAM_DEFAULT_WIDTH;
-  cameraheight = UI_VIDEO_CAM_DEFAULT_HEIGHT;
-  cameralastseq = 0;
-
-  // Shared [CAPTURA] orientation for every camera (0° = landscape / window apaisada).
-  camera_orient_ccw = Camera_GetCaptureOrientCCW();
+  Camera_RefreshResolutionCombo();
   Camera_UpdateCaptureChrome();
 
   {
+    XSTRING rlabel;
+    Camera_FormatResolutionLabel(camerawidth, cameraheight, rlabel);
     XSTRING msg;
-    msg.Format(NL("Camara abierta (%u FPS, orient %d deg)."), Camera_GetCaptureFPS(), camera_orient_ccw);
+    msg.Format(NL("Camara abierta (%s, %u FPS, orient %d deg)."), rlabel.Get(), Camera_GetCaptureFPS(), camera_orient_ccw);
     UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
   }
 
@@ -3530,7 +3680,7 @@ bool UI_VIDEO::Camera_LoadFrameBitmap(DIOCAMERAFRAME& frame)
   const XDWORD srcstride = sw * 3;
   if(frame.GetBuffer()->GetSize() < srcstride * sh) return false;
 
-  // Prefer live member (cycled in UI); fall back to [CAPTURA] if somehow unset.
+  // Prefer live member (cycled in UI); fall back to [capture] if somehow unset.
   int rot = camera_orient_ccw;
   if(rot % 90 != 0) rot = Camera_GetCaptureOrientCCW();
   rot = rot % 360;
@@ -3607,7 +3757,7 @@ bool UI_VIDEO::Camera_LoadFrameBitmap(DIOCAMERAFRAME& frame)
 /**-------------------------------------------------------------------------------------------------------------------
 *
 * @fn         XDWORD UI_VIDEO::Camera_GetCaptureFPS()
-* @brief      Runtime capture/record FPS from [CAPTURA] (normalized).
+* @brief      Runtime capture/record FPS from [capture] (normalized).
 * @ingroup    EXAMPLES
 *
 *---------------------------------------------------------------------------------------------------------------------*/
@@ -3623,7 +3773,7 @@ XDWORD UI_VIDEO::Camera_GetCaptureFPS()
 /**-------------------------------------------------------------------------------------------------------------------
 *
 * @fn         int UI_VIDEO::Camera_GetCaptureOrientCCW()
-* @brief      Shared capture orientation from [CAPTURA] (0 = landscape).
+* @brief      Shared capture orientation from [capture] (0 = landscape).
 * @ingroup    EXAMPLES
 *
 *---------------------------------------------------------------------------------------------------------------------*/
@@ -3636,7 +3786,7 @@ int UI_VIDEO::Camera_GetCaptureOrientCCW()
 /**-------------------------------------------------------------------------------------------------------------------
 *
 * @fn         bool UI_VIDEO::Camera_PersistCaptureCFG()
-* @brief      Writes current FPS + orientation into ui_video.ini [CAPTURA].
+* @brief      Writes current FPS + orientation into ui_video.ini [capture].
 * @ingroup    EXAMPLES
 *
 *---------------------------------------------------------------------------------------------------------------------*/
@@ -3644,14 +3794,187 @@ bool UI_VIDEO::Camera_PersistCaptureCFG()
 {
   APPFLOW_CFG.SetCaptureFPS((int)Camera_GetCaptureFPS());
   APPFLOW_CFG.SetCaptureOrientCCW(camera_orient_ccw);
+  APPFLOW_CFG.SetCaptureWidth((int)Camera_GetCaptureWidth());
+  APPFLOW_CFG.SetCaptureHeight((int)Camera_GetCaptureHeight());
   return APPFLOW_CFG.Save();
 }
 
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
+* @fn         XDWORD UI_VIDEO::Camera_GetCaptureWidth()
+* @brief      Preferred capture width from [capture].
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+XDWORD UI_VIDEO::Camera_GetCaptureWidth()
+{
+  int w = APPFLOW_CFG.GetCaptureWidth();
+  if(w < 160) w = UI_VIDEO_CAM_DEFAULT_WIDTH;
+  return (XDWORD)w;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         XDWORD UI_VIDEO::Camera_GetCaptureHeight()
+* @brief      Preferred capture height from [capture].
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+XDWORD UI_VIDEO::Camera_GetCaptureHeight()
+{
+  int h = APPFLOW_CFG.GetCaptureHeight();
+  if(h < 120) h = UI_VIDEO_CAM_DEFAULT_HEIGHT;
+  return (XDWORD)h;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         XCHAR* UI_VIDEO::Camera_ResolutionClassLabel(XDWORD width, XDWORD height)
+* @brief      SD / HD / FHD / QHD / UHD tag for a resolution.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+XCHAR* UI_VIDEO::Camera_ResolutionClassLabel(XDWORD width, XDWORD height)
+{
+  const XDWORD longedge = (width > height) ? width : height;
+  if(longedge >= 3840) return NL("UHD");
+  if(longedge >= 2560) return NL("QHD");
+  if(longedge >= 1920) return NL("FHD");
+  if(longedge >= 1280) return NL("HD");
+  return NL("SD");
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Camera_FormatResolutionLabel(XDWORD width, XDWORD height, XSTRING& out)
+* @brief      Formats "[1920x1080] FHD" style caption.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_FormatResolutionLabel(XDWORD width, XDWORD height, XSTRING& out)
+{
+  if(!width)  width  = Camera_GetCaptureWidth();
+  if(!height) height = Camera_GetCaptureHeight();
+  out.Format(NL("%ux%u %s"), width, height, Camera_ResolutionClassLabel(width, height));
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Camera_CollectResolutions(XVECTOR<DIOCAMERARESOLUTION*>& resolutions)
+* @brief      Resolutions for the UI combo. Native modes (≥640x480); if [capture]
+*             allresolutions=yes, also merges common presets (ini-only, startup).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_CollectResolutions(XVECTOR<DIOCAMERARESOLUTION*>& resolutions)
+{
+  resolutions.DeleteContents();
+  resolutions.DeleteAll();
+
+  XVECTOR<DIOCAMERARESOLUTION*> natives;
+  if(camera && camera->IsOpen())
+    {
+      camera->GetNativeResolutions(natives);   // full native list from DIOCAMERA
+    }
+
+  const XDWORD min_w = 640;
+  const XDWORD min_h = 480;
+
+  for(XDWORD i = 0; i < natives.GetSize(); i++)
+    {
+      DIOCAMERARESOLUTION* n = natives.Get(i);
+      if(!n) continue;
+      if(n->GetWidth() < min_w || n->GetHeight() < min_h) continue;   // UI_Video filter only
+
+      bool exists = false;
+      for(XDWORD j = 0; j < resolutions.GetSize(); j++)
+        {
+          DIOCAMERARESOLUTION* e = resolutions.Get(j);
+          if(e && e->GetWidth() == n->GetWidth() && e->GetHeight() == n->GetHeight())
+            {
+              exists = true;
+              break;
+            }
+        }
+      if(exists) continue;
+
+      DIOCAMERARESOLUTION* r = new DIOCAMERARESOLUTION(n->GetWidth(), n->GetHeight(), n->GetMaxFPS());
+      if(r) resolutions.Add(r);
+    }
+
+  natives.DeleteContents();
+  natives.DeleteAll();
+
+  // Optional presets (ini [capture] allresolutions). Off by default: only what
+  // the camera advertises. On: common sizes too (unlisted native / MF scale).
+  if(APPFLOW_CFG.GetCaptureAllResolutions())
+    {
+      static const XDWORD presets[][2] = {
+        { 640, 480 }, { 800, 600 }, { 1024, 576 }, { 1280, 720 },
+        { 1600, 900 }, { 1920, 1080 }
+      };
+      for(XDWORD i = 0; i < (XDWORD)(sizeof(presets)/sizeof(presets[0])); i++)
+        {
+          const XDWORD pw = presets[i][0];
+          const XDWORD ph = presets[i][1];
+          if(pw < min_w || ph < min_h) continue;
+
+          bool exists = false;
+          for(XDWORD j = 0; j < resolutions.GetSize(); j++)
+            {
+              DIOCAMERARESOLUTION* e = resolutions.Get(j);
+              if(e && e->GetWidth() == pw && e->GetHeight() == ph) { exists = true; break; }
+            }
+          if(exists) continue;
+
+          DIOCAMERARESOLUTION* r = new DIOCAMERARESOLUTION(pw, ph, 0);
+          if(r) resolutions.Add(r);
+        }
+    }
+   else if(resolutions.GetSize() == 0)
+    {
+      // Camera closed / empty enum: keep a minimal list so chrome can render.
+      static const XDWORD presets[][2] = {
+        { 640, 480 }, { 800, 600 }, { 1280, 720 }, { 1920, 1080 }
+      };
+      for(XDWORD i = 0; i < (XDWORD)(sizeof(presets)/sizeof(presets[0])); i++)
+        {
+          DIOCAMERARESOLUTION* r = new DIOCAMERARESOLUTION(presets[i][0], presets[i][1], 0);
+          if(r) resolutions.Add(r);
+        }
+    }
+
+  for(XDWORD i = 0; i + 1 < resolutions.GetSize(); i++)
+    {
+      for(XDWORD j = i + 1; j < resolutions.GetSize(); j++)
+        {
+          DIOCAMERARESOLUTION* a = resolutions.Get(i);
+          DIOCAMERARESOLUTION* b = resolutions.Get(j);
+          if(!a || !b) continue;
+          const XQWORD pa = (XQWORD)a->GetWidth() * (XQWORD)a->GetHeight();
+          const XQWORD pb = (XQWORD)b->GetWidth() * (XQWORD)b->GetHeight();
+          if(pb < pa)
+            {
+              resolutions.Set(i, b);
+              resolutions.Set(j, a);
+            }
+        }
+    }
+
+  return resolutions.GetSize() > 0;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
 * @fn         bool UI_VIDEO::Camera_UpdateCaptureChrome()
-* @brief      Refreshes FPS / orientation button captions from current capture settings.
+* @brief      Refreshes resolution / FPS / orientation button captions.
 * @ingroup    EXAMPLES
 *
 *---------------------------------------------------------------------------------------------------------------------*/
@@ -3675,6 +3998,17 @@ bool UI_VIDEO::Camera_UpdateCaptureChrome()
       GEN_USERINTERFACE.Elements_SetToRedraw(btn, true);
     };
 
+  // Resolution caption lives on combo_cam_res (refreshed by Camera_RefreshResolutionCombo).
+  if(combo_cam_res && combo_cam_res->GetText())
+    {
+      XSTRING reslabel;
+      const XDWORD rw = camerawidth  ? camerawidth  : Camera_GetCaptureWidth();
+      const XDWORD rh = cameraheight ? cameraheight : Camera_GetCaptureHeight();
+      Camera_FormatResolutionLabel(rw, rh, reslabel);
+      combo_cam_res->GetText()->Set(reslabel.Get());
+      GEN_USERINTERFACE.Elements_SetToRedraw(combo_cam_res, true);
+    }
+
   XSTRING fpslabel;
   fpslabel.Format(NL("%u"), Camera_GetCaptureFPS());
   set_btn_tx(NL("btn_cam_fps"), fpslabel.Get());
@@ -3689,8 +4023,166 @@ bool UI_VIDEO::Camera_UpdateCaptureChrome()
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
+* @fn         bool UI_VIDEO::Camera_RefreshResolutionCombo()
+* @brief      Fills combo_cam_res with native modes. Arrow hidden automatically if ≤1 item.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_RefreshResolutionCombo()
+{
+  if(!combo_cam_res) return false;
+
+  XVECTOR<DIOCAMERARESOLUTION*> modes;
+  Camera_CollectResolutions(modes);
+
+  combo_cam_res->ClearItems();
+
+  const XDWORD cur_w = camerawidth  ? camerawidth  : Camera_GetCaptureWidth();
+  const XDWORD cur_h = cameraheight ? cameraheight : Camera_GetCaptureHeight();
+  int selected = -1;
+
+  for(XDWORD i = 0; i < modes.GetSize(); i++)
+    {
+      DIOCAMERARESOLUTION* r = modes.Get(i);
+      if(!r) continue;
+
+      XSTRING display;
+      Camera_FormatResolutionLabel(r->GetWidth(), r->GetHeight(), display);
+
+      XSTRING value;
+      value.Format(NL("%ux%u"), r->GetWidth(), r->GetHeight());
+      combo_cam_res->AddItem(display, value);
+
+      if(r->GetWidth() == cur_w && r->GetHeight() == cur_h) selected = (int)i;
+    }
+
+  if(combo_cam_res->GetLayout()) combo_cam_res->EnsureMenu(combo_cam_res->GetLayout());
+
+  if(selected < 0 && modes.GetSize() > 0) selected = 0;
+
+  if(selected >= 0)
+    {
+      UI_ELEMENT_COMBO_ITEM* item = combo_cam_res->GetItem(selected);
+      if(item && combo_cam_res->GetText())
+        {
+          if(!item->display.IsEmpty()) combo_cam_res->GetText()->Set(item->display.Get());
+           else                        combo_cam_res->GetText()->Set(item->value.Get());
+        }
+    }
+   else if(combo_cam_res->GetText())
+    {
+      XSTRING reslabel;
+      Camera_FormatResolutionLabel(cur_w, cur_h, reslabel);
+      combo_cam_res->GetText()->Set(reslabel.Get());
+    }
+
+  GEN_USERINTERFACE.Elements_SetToRedraw(combo_cam_res, true);
+
+  modes.DeleteContents();
+  modes.DeleteAll();
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Camera_ApplyPickedResolution()
+* @brief      Applies combo_cam_res selection: persist WxH and reopen camera.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_ApplyPickedResolution()
+{
+  if(!combo_cam_res) return false;
+
+  if(recording)
+    {
+      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("Deten la grabacion para cambiar resolucion."));
+      Camera_RefreshResolutionCombo();
+      return false;
+    }
+
+  XSTRING value;
+  const int idx = combo_cam_res->GetLastAppliedIndex();
+  UI_ELEMENT_COMBO_ITEM* picked = (idx >= 0) ? combo_cam_res->GetItem(idx) : NULL;
+  if(picked && !picked->value.IsEmpty()) value = picked->value;
+   else if(combo_cam_res->GetLastAppliedValue() && !combo_cam_res->GetLastAppliedValue()->IsEmpty())
+    value = (*combo_cam_res->GetLastAppliedValue());
+   else if(combo_cam_res->GetText())
+    value = (*combo_cam_res->GetText());
+
+  XDWORD w = 0;
+  XDWORD h = 0;
+  if(!value.UnFormat(NL("%ux%u"), &w, &h) || !w || !h)
+    {
+      // Display text fallback: "1920x1080 FHD"
+      XSTRING head = value;
+      int sp = head.Find(NL(" "), true);
+      if(sp > 0) head.DeleteCharactersToEnd((XDWORD)sp);
+      if(!head.UnFormat(NL("%ux%u"), &w, &h) || !w || !h)
+        {
+          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("Resolucion invalida en el combo."));
+          return false;
+        }
+    }
+
+  // Compare against the live stream too — CFG/camerawidth can already match the pick
+  // after a failed reopen, and the old "same WxH" early-out left MF on the previous mode.
+  XDWORD live_w = 0;
+  XDWORD live_h = 0;
+  if(camera && camera->IsActive() && camera->GetConfig())
+    {
+      live_w = camera->GetConfig()->GetWidth();
+      live_h = camera->GetConfig()->GetHeight();
+    }
+
+  const bool already = (w == Camera_GetCaptureWidth() && h == Camera_GetCaptureHeight() &&
+                        w == camerawidth && h == cameraheight &&
+                        live_w && live_h && w == live_w && h == live_h);
+  if(already)
+    {
+      Camera_RefreshResolutionCombo();
+      return true;
+    }
+
+  APPFLOW_CFG.SetCaptureWidth((int)w);
+  APPFLOW_CFG.SetCaptureHeight((int)h);
+  camerawidth  = w;
+  cameraheight = h;
+  Camera_PersistCaptureCFG();
+
+  XSTRING label;
+  Camera_FormatResolutionLabel(w, h, label);
+  XSTRING msg;
+  msg.Format(NL("Resolucion captura: %s"), label.Get());
+  UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
+
+  // Always tear down + reopen when a device is selected so MF rebinds the native mode.
+  if(!cameraselectedid.IsEmpty())
+    {
+      Camera_Close();
+      if(!Camera_OpenSelected())
+        {
+          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("No se pudo reaperturar la camara con esa resolucion."));
+          Camera_RefreshResolutionCombo();
+          Camera_UpdateCaptureChrome();
+          return false;
+        }
+    }
+   else
+    {
+      Camera_RefreshResolutionCombo();
+      Camera_UpdateCaptureChrome();
+    }
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
 * @fn         bool UI_VIDEO::Camera_CycleFPS()
-* @brief      Cycles capture FPS 10→15→20→25→30→10. Persists [CAPTURA]; reopens camera if idle.
+* @brief      Cycles capture FPS 10→15→20→25→30→10. Persists [capture]; reopens camera if idle.
 * @ingroup    EXAMPLES
 *
 *---------------------------------------------------------------------------------------------------------------------*/
@@ -3726,7 +4218,7 @@ bool UI_VIDEO::Camera_CycleFPS()
 /**-------------------------------------------------------------------------------------------------------------------
 *
 * @fn         bool UI_VIDEO::Camera_CycleOrientation()
-* @brief      Cycles shared capture orientation 0→90→180→270 (CCW). 0° = landscape. Persists [CAPTURA].
+* @brief      Cycles shared capture orientation 0→90→180→270 (CCW). 0° = landscape. Persists [capture].
 * @ingroup    EXAMPLES
 *
 *---------------------------------------------------------------------------------------------------------------------*/
@@ -3851,6 +4343,9 @@ bool UI_VIDEO::Camera_StartRecord()
   if(recording) return true;
   if(!camera || !camera->IsActive()) return false;
 
+  // Release playback handle so a stale/corrupt list entry cannot fight the encoder.
+  Videos_Close();
+
   // Lock size from last preview / wait briefly for a frame.
   DIOCAMERAFRAME frame;
   bool           got = false;
@@ -3871,13 +4366,24 @@ bool UI_VIDEO::Camera_StartRecord()
 
   if(!got) return false;
   if(!Camera_LoadFrameBitmap(frame)) return false;
+  if(!camerabmp) return false;
 
   XPATH outpath;
   if(!BuildRecordFileName(outpath)) return false;
 
+  // Encoder size must match the oriented bitmap (rotation swaps WxH).
+  // H264/yuv420 requires even dimensions.
+  const XDWORD enc_w = (XDWORD)camerabmp->GetWidth();
+  const XDWORD enc_h = (XDWORD)camerabmp->GetHeight();
+  if(!enc_w || !enc_h || (enc_w & 1u) || (enc_h & 1u))
+    {
+      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("Resolucion de grabacion invalida (se requieren dimensiones pares)."));
+      return false;
+    }
+
   GRPVIDEOFILE_PROPERTYS props;
-  props.width     = camerawidth;
-  props.height    = cameraheight;
+  props.width     = enc_w;
+  props.height    = enc_h;
   props.framerate = Camera_GetCaptureFPS();
   props.bitrate   = 1500000;
   props.quality   = 75;
@@ -3890,17 +4396,25 @@ bool UI_VIDEO::Camera_StartRecord()
     {
       GRPVIDEOFILE::DeleteInstance(recordfile);
       recordfile = NULL;
+      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("No se pudo crear el archivo de grabacion."));
       return false;
     }
-
-  recording = true;
 
   // Pace MP4 frames to the tagged FPS (wall clock). Writing only on new camera sequences
   // under-fills the file when the UI loop is slower than 30 Hz → playback runs fast.
   if(record_timer) record_timer->Reset();
   record_next_ms = 0;
 
-  recordfile->AddBitmapFrame(camerabmp);
+  if(!recordfile->AddBitmapFrame(camerabmp))
+    {
+      recordfile->Close();
+      GRPVIDEOFILE::DeleteInstance(recordfile);
+      recordfile = NULL;
+      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("Error al escribir el primer frame de grabacion."));
+      return false;
+    }
+
+  recording = true;
   cameralastseq = frame.GetSequence();
   {
     XDWORD fps = Camera_GetCaptureFPS();
@@ -3915,6 +4429,7 @@ bool UI_VIDEO::Camera_StartRecord()
     UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
   }
 
+  UI_UpdateTransportChrome();
   return true;
 
   #else
@@ -3946,6 +4461,7 @@ bool UI_VIDEO::Camera_StopRecord()
     }
 
   recording = false;
+  UI_UpdateTransportChrome();
 
   UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_GREEN, NL("Grabacion finalizada."));
   Videos_RefreshList();
@@ -3987,15 +4503,21 @@ bool UI_VIDEO::Camera_UpdateRecord()
 
   if(!camerabmp) return false;
 
-  // Catch up media time to wall clock: one AddBitmapFrame per FPS slot (hold last frame if needed).
+  // At most one encoded frame per UI tick. Catching up dozens of 1080p H264
+  // frames on the main thread freezes preview (0 FPS) and leaves corrupt MP4s.
   XQWORD now = record_timer->GetMeasureMilliSeconds();
-  int    guard = 0;
-  while(record_next_ms <= now && guard < (int)(fps * 2))
+  if(record_next_ms > now) return true;
+
+  if(!recordfile->AddBitmapFrame(camerabmp))
     {
-      if(!recordfile->AddBitmapFrame(camerabmp)) return false;
-      record_next_ms += period;
-      guard++;
+      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("Error al grabar frame; se detiene la grabacion."));
+      Camera_StopRecord();
+      return false;
     }
+
+  // Advance media clock; if we are still behind, skip slots (drop) instead of encoding a backlog.
+  record_next_ms += period;
+  while(record_next_ms <= now) record_next_ms += period;
 
   return true;
 
@@ -4076,19 +4598,67 @@ bool UI_VIDEO::Videos_RefreshList()
 
   GEN_XFACTORY.Delete_Dir(xdir);
 
-  if(combo_videos && videofiles.GetSize() > 0 && combo_videos->GetText())
+  // Newest first (YYYYMMDD_HHMMSS names sort lexicographically).
+  for(XDWORD i = 0; i + 1 < videofiles.GetSize(); i++)
     {
-      combo_videos->GetText()->Set(videofiles.Get(0)->Get());
+      for(XDWORD j = i + 1; j < videofiles.GetSize(); j++)
+        {
+          XSTRING* a = videofiles.Get(i);
+          XSTRING* b = videofiles.Get(j);
+          if(!a || !b) continue;
+          if(b->Compare(a->Get(), true) > 0)
+            {
+              videofiles.Set(i, b);
+              videofiles.Set(j, a);
+            }
+        }
+    }
+
+  if(combo_videos)
+    {
+      combo_videos->ClearItems();
+      for(XDWORD i = 0; i < videofiles.GetSize(); i++)
+        {
+          XSTRING* entry = videofiles.Get(i);
+          if(entry) combo_videos->AddItem((*entry), (*entry));
+        }
+      if(videofiles.GetSize() > 0 && combo_videos->GetText())
+        {
+          combo_videos->GetText()->Set(videofiles.Get(0)->Get());
+        }
     }
 
   UI_UpdateRecordingsRows();
 
   // Selected row must show its first frame in REPRODUCCION while idle (not only after a click).
-  if(videofiles.GetSize() > 0)
+  // Skip corrupt entries quietly (avoid spamming "Error al abrir" for every bad leftover MP4).
+  bool opened = false;
+  for(XDWORD i = 0; i < videofiles.GetSize(); i++)
     {
-      Videos_OpenIndex(0);
+      XSTRING* name = videofiles.Get(i);
+      if(!name || name->IsEmpty() || !preview_playback) continue;
+
+      XPATH xpath;
+      GEN_XPATHSMANAGER.GetPathOfSection(XPATHSMANAGERSECTIONTYPE_VIDEOS, xpath);
+      xpath.Slash_Add();
+      xpath.Add(name->Get());
+
+      if(!preview_playback->Open(xpath.Get()))
+        {
+          preview_playback->Close();
+          continue;
+        }
+
+      videoselected = i;
+      if(combo_videos && combo_videos->GetText()) combo_videos->GetText()->Set(name->Get());
+      UI_ApplyRecordingsSelectionChrome();
+      UI_UpdateRecordingsRows();
+      UI_UpdateTimeline();
+      UI_UpdatePreviewOverlays();
+      opened = true;
+      break;
     }
-   else if(preview_playback)
+  if(!opened && preview_playback)
     {
       GEN_USERINTERFACE.Elements_SetToRedraw(preview_playback, true);
     }
@@ -4575,6 +5145,10 @@ bool UI_VIDEO::UserInterface_ElementSelected(UI_ELEMENT* element)
             {
               Camera_ApplyPickedComboItem();
             }
+           else if(owner == combo_cam_res)
+            {
+              Camera_ApplyPickedResolution();
+            }
            else if(owner == combo_videos && owner->GetText())
             {
               // Combo pick → same as list select: open + park on first frame while stopped.
@@ -4697,6 +5271,7 @@ void UI_VIDEO::Clean()
   exitapp           = false;
 
   combo_cameras     = NULL;
+  combo_cam_res     = NULL;
   combo_videos      = NULL;
   preview_camera    = NULL;
   preview_playback  = NULL;
