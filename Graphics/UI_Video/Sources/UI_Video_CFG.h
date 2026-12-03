@@ -34,8 +34,14 @@
 
 /*---- DEFINES & ENUMS  ----------------------------------------------------------------------------------------------*/
 
-#define UI_VIDEOCFG_SECTIONGENERAL    NL("general")
+#define UI_VIDEOCFG_SECTIONGENERAL              NL("general")
 
+#define UI_VIDEOCFG_SECTION_CAPTURA             NL("CAPTURA")
+#define UI_VIDEOCFG_CAPTURA_FPS                 NL("fps")
+#define UI_VIDEOCFG_CAPTURA_ORIENT_CCW          NL("orient_ccw")
+
+#define UI_VIDEOCFG_CAPTURA_FPS_DEFAULT         15
+#define UI_VIDEOCFG_CAPTURA_ORIENT_DEFAULT      0
 
 /*---- CLASS ---------------------------------------------------------------------------------------------------------*/
 
@@ -47,26 +53,35 @@ class UI_VIDEO_CFG : public APPFLOWCFG
     static UI_VIDEO_CFG&            GetInstance                             (bool ini = true);
     static bool                     DelInstance                             ();
 
-    bool                            DoVariableMapping                       (); 
-    bool                            DoDefault                               ();  
+    bool                            DoVariableMapping                       ();
+    bool                            DoDefault                               ();
+
+    int                             GetCaptureFPS                           ();
+    void                            SetCaptureFPS                           (int fps);
+
+    int                             GetCaptureOrientCCW                     ();
+    void                            SetCaptureOrientCCW                     (int degrees_ccw);
+
+    bool                            NormalizeCaptureValues                  ();
 
   private:
 
                                     UI_VIDEO_CFG                            (XCHAR* namefile);
-                                    UI_VIDEO_CFG                            (UI_VIDEO_CFG const&);       
+                                    UI_VIDEO_CFG                            (UI_VIDEO_CFG const&);
     virtual                        ~UI_VIDEO_CFG                            ();
 
-    void                            operator =                              (UI_VIDEO_CFG const&);       
+    void                            operator =                              (UI_VIDEO_CFG const&);
 
     void                            Clean                                   ();
 
     static UI_VIDEO_CFG*            instance;
+
+    int                             captura_fps;          // 10..30 step 5
+    int                             captura_orient_ccw;   // 0/90/180/270 — same for all cameras (0 = landscape)
 };
 
 
 
 /*---- INLINE FUNCTIONS ----------------------------------------------------------------------------------------------*/
-
-
 
 

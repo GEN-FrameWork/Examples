@@ -91,6 +91,8 @@
 #include "UI_Element_Image.h"
 #include "UI_Element_Text.h"
 #include "UI_Element_Combo.h"
+#include "UI_Element_Menu.h"
+#include "UI_BoundaryLine.h"
 #include "UI_Element_ProgressBar.h"
 #include "UI_Element_Form.h"
 #include "UI_Element_Video.h"
@@ -219,6 +221,15 @@ bool UI_VIDEO::AppProc_Ini()
   xtimer = GEN_XFACTORY.CreateTimer();
   if(!xtimer) return false;
 
+  camera_hotplug_timer = GEN_XFACTORY.CreateTimer();
+  if(!camera_hotplug_timer) return false;
+
+  camera_frame_timer = GEN_XFACTORY.CreateTimer();
+  if(!camera_frame_timer) return false;
+
+  record_timer = GEN_XFACTORY.CreateTimer();
+  if(!record_timer) return false;
+
   { XPATH xpath;
     
     GEN_XPATHSMANAGER.GetPathOfSection(XPATHSMANAGERSECTIONTYPE_ROOT, xpath);
@@ -235,6 +246,9 @@ bool UI_VIDEO::AppProc_Ini()
   APPFLOW_CFG_SETAUTOMATICTRACETARGETS
 
   APPFLOW_EXTENDED.APPStart(&APPFLOW_CFG);
+
+  // [CAPTURA] fps + orient_ccw from ui_video.ini (defaults applied in UI_VIDEO_CFG::DoDefault).
+  camera_orient_ccw = Camera_GetCaptureOrientCCW();
 
   SetEvent(UI_VIDEO_XFSMEVENT_INI);
 
@@ -280,6 +294,8 @@ bool UI_VIDEO::AppProc_FirstUpdate()
       return false;
     }
 
+  Camera_UpdateCaptureChrome();
+
   Camera_Enum();
   Videos_RefreshList();
 
@@ -305,6 +321,12 @@ bool UI_VIDEO::AppProc_Update()
           case UI_VIDEO_XFSMSTATE_NONE      : break;
 
           case UI_VIDEO_XFSMSTATE_INI       : UpdateInput();
+                                              if(camera_hotplug_timer &&
+                                                 camera_hotplug_timer->GetMeasureMilliSeconds() >= UI_VIDEO_CAMERA_HOTPLUG_MS)
+                                                {
+                                                  camera_hotplug_timer->Reset();
+                                                  Camera_HotplugUpdate();
+                                                }
                                               if(recording) Camera_UpdateRecord();
                                               DrawFrame();
                                               GetMainScreen()->UpdateViewports();
@@ -370,6 +392,24 @@ bool UI_VIDEO::AppProc_End()
     {
       GRPFACTORY::GetInstance().DeleteBitmap(camerapreviewbmp);
       camerapreviewbmp = NULL;
+    }
+
+  if(camera_hotplug_timer)
+    {
+      GEN_XFACTORY.DeleteTimer(camera_hotplug_timer);
+      camera_hotplug_timer = NULL;
+    }
+
+  if(camera_frame_timer)
+    {
+      GEN_XFACTORY.DeleteTimer(camera_frame_timer);
+      camera_frame_timer = NULL;
+    }
+
+  if(record_timer)
+    {
+      GEN_XFACTORY.DeleteTimer(record_timer);
+      record_timer = NULL;
     }
 
   if(xtimer)
@@ -540,7 +580,10 @@ bool UI_VIDEO::UpdateInput()
           const bool skip_click = recs_scrolled || GEN_USERINTERFACE.ScrollBar_IsDragging();
           recs_scrolled = false;
 
-          if(!edit_owned)
+          // While the cameras popup is open, never let EditText_OnPointer consume the release —
+          // the combo field AABB sits under the seam and would swallow option clicks.
+          const bool cameras_menu_open_click = (combo_cameras && combo_cameras->IsMenuVisible());
+          if(!edit_owned && !cameras_menu_open_click)
             {
               edit_owned = GEN_USERINTERFACE.EditText_OnPointer(now_cursor_x, now_cursor_y, false);
             }
@@ -549,6 +592,15 @@ bool UI_VIDEO::UpdateInput()
           if(skip_click)
             {
               // Scroll gesture ended on release — do not open the row under the pointer.
+            }
+           else if(cameras_menu_open_click)
+            {
+              // Hit-test options directly: PreSelect/Select can miss the upward overhang
+              // (video preview timing / seam with the combo field).
+              if(!Camera_TryPickOpenMenuOption(now_cursor_x, now_cursor_y))
+                {
+                  GEN_USERINTERFACE.SendEvent(UI_XEVENT_TYPE_INPUT_SELECCTION, now_cursor_x, now_cursor_y);
+                }
             }
            else if(!edit_owned && UI_ConsoleHitTest(now_cursor_x, now_cursor_y))
             {
@@ -781,6 +833,7 @@ bool UI_VIDEO::UI_BindElements()
   UI_SetFooterBrandVersion();
   UI_InitAppConsole();
   UI_AlignHeaderStatuses();
+  Preview_CaptureSlots();
 
   return (preview_camera != NULL && preview_playback != NULL);
 }
@@ -1923,7 +1976,7 @@ bool UI_VIDEO::UI_UpdateStatus()
   XSTRING res;
   if(camok)
     {
-      meta.Format(NL("%u FPS · HD"), (XDWORD)UI_VIDEO_CAM_DEFAULT_FPS);
+      meta.Format(NL("%u FPS · HD"), Camera_GetCaptureFPS());
       res.Format(NL("%u x %u"), camerawidth ? camerawidth : UI_VIDEO_CAM_DEFAULT_WIDTH, cameraheight ? cameraheight : UI_VIDEO_CAM_DEFAULT_HEIGHT);
     }
    else
@@ -2327,8 +2380,148 @@ bool UI_VIDEO::UI_PaintRecordingsRowBackgrounds(GRP2DCANVAS* canvas)
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
+* @fn         bool UI_VIDEO::Preview_CaptureSlots()
+* @brief      Remembers authored preview AABBs as max fit slots (EdgeBottom y).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Preview_CaptureSlots()
+{
+  bool ok = false;
+  if(preview_camera && preview_camera->GetBoundaryLine())
+    {
+      cam_slot_x = preview_camera->GetXPosition();
+      cam_slot_y = preview_camera->GetYPosition();
+      cam_slot_w = preview_camera->GetBoundaryLine()->width;
+      cam_slot_h = preview_camera->GetBoundaryLine()->height;
+      ok = true;
+    }
+  if(preview_playback && preview_playback->GetBoundaryLine())
+    {
+      play_slot_x = preview_playback->GetXPosition();
+      play_slot_y = preview_playback->GetYPosition();
+      play_slot_w = preview_playback->GetBoundaryLine()->width;
+      play_slot_h = preview_playback->GetBoundaryLine()->height;
+      ok = true;
+    }
+  return ok;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Preview_FitElementToSource(...)
+* @brief      Shrinks/centers the preview element to the contain-fit of src inside the slot.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Preview_FitElementToSource(UI_ELEMENT* el, double slot_x, double slot_y, double slot_w, double slot_h, int src_w, int src_h)
+{
+  if(!el || !el->GetBoundaryLine()) return false;
+  if(src_w < 1 || src_h < 1 || slot_w < 1.0 || slot_h < 1.0) return false;
+
+  float sx = (float)slot_w / (float)src_w;
+  float sy = (float)slot_h / (float)src_h;
+  float s  = (sx < sy) ? sx : sy;
+  int   dw = (int)((float)src_w * s + 0.5f);
+  int   dh = (int)((float)src_h * s + 0.5f);
+  if(dw < 1) dw = 1;
+  if(dh < 1) dh = 1;
+  if(dw > (int)slot_w) dw = (int)slot_w;
+  if(dh > (int)slot_h) dh = (int)slot_h;
+
+  // Integer positions: fractional EdgeTop + (int)clip/PutBitmap truncation leaves a 1px
+  // color_preview hairline under the playback frame.
+  double abs_x = floor(slot_x + (slot_w - (double)dw) * 0.5 + 0.5);
+  double abs_y = floor(slot_y - (slot_h - (double)dh) * 0.5 + 0.5);
+
+  UI_BOUNDARYLINE* bl = el->GetBoundaryLine();
+  const bool same = (fabs(bl->width - (double)dw) < 0.5) && (fabs(bl->height - (double)dh) < 0.5) &&
+                    (fabs(el->GetXPosition() - abs_x) < 0.5) && (fabs(el->GetYPosition() - abs_y) < 0.5);
+  if(same) return true;
+
+  double local_x = abs_x;
+  double local_y = abs_y;
+  UI_ELEMENT* host = el->GetFather();
+  if(host)
+    {
+      local_x = abs_x - host->GetXPosition();
+      local_y = host->GetYPosition() - abs_y;
+    }
+
+  bl->x      = local_x;
+  bl->y      = local_y;
+  bl->width  = (double)dw;
+  bl->height = (double)dh;
+  el->SetIntrinsicWidth((double)dw);
+  el->SetIntrinsicHeight((double)dh);
+  el->SetXPosition(abs_x);
+  el->SetYPosition(abs_y);
+
+  UI_ELEMENT_FORM* form = dynamic_cast<UI_ELEMENT_FORM*>(el);
+  if(form && form->GetVisibleRect())
+    {
+      form->GetVisibleRect()->x      = abs_x;
+      form->GetVisibleRect()->y      = abs_y;
+      form->GetVisibleRect()->width  = (double)dw;
+      form->GetVisibleRect()->height = (double)dh;
+    }
+
+  if(host) GEN_USERINTERFACE.Elements_SetToRedraw(host, true);
+  GEN_USERINTERFACE.Elements_SetToRedraw(el, true);
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Preview_RestoreSlot(...)
+* @brief      Restores a preview element to its authored max slot AABB.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Preview_RestoreSlot(UI_ELEMENT* el, double slot_x, double slot_y, double slot_w, double slot_h)
+{
+  if(!el || !el->GetBoundaryLine() || slot_w < 1.0 || slot_h < 1.0) return false;
+
+  double local_x = slot_x;
+  double local_y = slot_y;
+  UI_ELEMENT* host = el->GetFather();
+  if(host)
+    {
+      local_x = slot_x - host->GetXPosition();
+      local_y = host->GetYPosition() - slot_y;
+    }
+
+  UI_BOUNDARYLINE* bl = el->GetBoundaryLine();
+  bl->x      = local_x;
+  bl->y      = local_y;
+  bl->width  = slot_w;
+  bl->height = slot_h;
+  el->SetIntrinsicWidth(slot_w);
+  el->SetIntrinsicHeight(slot_h);
+  el->SetXPosition(slot_x);
+  el->SetYPosition(slot_y);
+
+  UI_ELEMENT_FORM* form = dynamic_cast<UI_ELEMENT_FORM*>(el);
+  if(form && form->GetVisibleRect())
+    {
+      form->GetVisibleRect()->x      = slot_x;
+      form->GetVisibleRect()->y      = slot_y;
+      form->GetVisibleRect()->width  = slot_w;
+      form->GetVisibleRect()->height = slot_h;
+    }
+
+  if(host) GEN_USERINTERFACE.Elements_SetToRedraw(host, true);
+  GEN_USERINTERFACE.Elements_SetToRedraw(el, true);
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
 * @fn         bool UI_VIDEO::BlitScaled(GRP2DCANVAS* canvas, UI_ELEMENT* target, GRPBITMAP* source, GRPBITMAP*& scaledcache)
-* @brief      Scales source into the preview form size and blits it.
+* @brief      Fits source into the preview slot, shrinks the black plate to that size, and blits.
 * @ingroup    EXAMPLES
 *
 *---------------------------------------------------------------------------------------------------------------------*/
@@ -2336,25 +2529,31 @@ bool UI_VIDEO::BlitScaled(GRP2DCANVAS* canvas, UI_ELEMENT* target, GRPBITMAP* so
 {
   if(!canvas || !target || !source) return false;
 
-  int tw = UI_VIDEO_PREVIEW_WIDTH;
-  int th = UI_VIDEO_PREVIEW_HEIGHT;
+  double slot_x = cam_slot_x;
+  double slot_y = cam_slot_y;
+  double slot_w = cam_slot_w;
+  double slot_h = cam_slot_h;
+  if(target == preview_playback)
+    {
+      slot_x = play_slot_x; slot_y = play_slot_y; slot_w = play_slot_w; slot_h = play_slot_h;
+    }
+  if(slot_w < 1.0 || slot_h < 1.0)
+    {
+      UI_BOUNDARYLINE* box = target->GetBoundaryLine();
+      if(!box || box->width < 1.0 || box->height < 1.0) return false;
+      slot_x = target->GetXPosition();
+      slot_y = target->GetYPosition();
+      slot_w = box->width;
+      slot_h = box->height;
+    }
+
+  Preview_FitElementToSource(target, slot_x, slot_y, slot_w, slot_h, source->GetWidth(), source->GetHeight());
 
   UI_BOUNDARYLINE* box = target->GetBoundaryLine();
-  if(box && box->width > 0.0 && box->height > 0.0)
-    {
-      tw = (int)box->width;
-      th = (int)box->height;
-    }
-  if(tw < 1 || th < 1) return false;
-
-  // Letterbox fit into 16:9 preview.
-  float sx = (float)tw / (float)source->GetWidth();
-  float sy = (float)th / (float)source->GetHeight();
-  float s  = (sx < sy) ? sx : sy;
-  int   dw = (int)((float)source->GetWidth()  * s);
-  int   dh = (int)((float)source->GetHeight() * s);
-  if(dw < 1) dw = 1;
-  if(dh < 1) dh = 1;
+  if(!box) return false;
+  int dw = (int)box->width;
+  int dh = (int)box->height;
+  if(dw < 1 || dh < 1) return false;
 
   if(scaledcache) GRPFACTORY::GetInstance().DeleteBitmap(scaledcache);
   scaledcache = GRPFACTORY::GetInstance().CreateBitmap(source->GetWidth(), source->GetHeight(), source->GetMode());
@@ -2363,15 +2562,20 @@ bool UI_VIDEO::BlitScaled(GRP2DCANVAS* canvas, UI_ELEMENT* target, GRPBITMAP* so
   if(!scaledcache->CopyFrom(source)) return false;
   if(!scaledcache->Scale(dw, dh)) return false;
 
-  // GEN UI: GetYPosition() is the BOTTOM edge; EdgeTop = y - height (Y grows downward from top of screen).
-  // PutBitmap y = TOP of the letterboxed image.
-  double x = target->GetXPosition() + (tw - dw) / 2.0;
-  double y = (target->GetYPosition() - th) + (th - dh) / 2.0;
+  // Element AABB is already the fitted video size — blit edge-to-edge on integer pixels.
+  int ix = (int)floor(target->GetXPosition() + 0.5);
+  int iy = (int)floor(target->GetYPosition() + 0.5) - dh;
+  double x = (double)ix;
+  double y = (double)iy;
   canvas->PutBitmapNoAlpha(x, y, scaledcache);
 
   if(target == preview_camera)
     {
       cam_img_x = x; cam_img_y = y; cam_img_w = (double)dw; cam_img_h = (double)dh;
+    }
+   else if(target == preview_playback)
+    {
+      play_img_x = x; play_img_y = y; play_img_w = (double)dw; play_img_h = (double)dh;
     }
 
   return true;
@@ -2404,6 +2608,31 @@ bool UI_VIDEO::DrawFrame()
 
   UI_UpdateStatus();
   UI_UpdateTimeline();
+
+  // Size the black preview plates to the fitted video BEFORE Update paints them.
+  #ifdef DIO_CAMERA_ACTIVE
+  if(camera && camera->IsActive() && camerawidth > 0 && cameraheight > 0 && preview_camera)
+    {
+      Preview_FitElementToSource(preview_camera, cam_slot_x, cam_slot_y, cam_slot_w, cam_slot_h,
+                                 (int)camerawidth, (int)cameraheight);
+    }
+   else if(preview_camera && cam_slot_w > 0.0)
+    {
+      Preview_RestoreSlot(preview_camera, cam_slot_x, cam_slot_y, cam_slot_w, cam_slot_h);
+      cam_img_x = cam_img_y = cam_img_w = cam_img_h = 0.0;
+    }
+  #endif
+  if(preview_playback && preview_playback->IsOpen() && preview_playback->GetFrameBitmap())
+    {
+      GRPBITMAP* fb = preview_playback->GetFrameBitmap();
+      Preview_FitElementToSource(preview_playback, play_slot_x, play_slot_y, play_slot_w, play_slot_h,
+                                 fb->GetWidth(), fb->GetHeight());
+    }
+   else if(preview_playback && play_slot_w > 0.0)
+    {
+      Preview_RestoreSlot(preview_playback, play_slot_x, play_slot_y, play_slot_w, play_slot_h);
+      play_img_x = play_img_y = play_img_w = play_img_h = 0.0;
+    }
 
   // Same compose path as UI_System: restore rebuild areas, then paint dirty UI.
   // Buttons with roundrect/border now use DrawFramedPanelBackground via DrawBackgroundColor
@@ -2510,14 +2739,34 @@ bool UI_VIDEO::DrawFrame()
     }
 
   // Camera blit after UI (playback is drawn by UI_ELEMENT_VIDEO inside Update).
-  Camera_UpdatePreview(canvas);
+  // The cameras combo opens over cam_preview. Blitting every frame after Update would
+  // erase the dropdown plate — skip the blit while open, but keep the stall watchdog
+  // alive so HotplugUpdate does not spam close/reopen ("Camara reconectada").
+  const bool cameras_menu_open = (combo_cameras && combo_cameras->IsMenuVisible());
+  if(cameras_menu_was_open && !cameras_menu_open)
+    {
+      // Menu just closed: force live panel + preview to repaint over any leftover plate.
+      camera_menu_cleanup_frames = 4;
+      if(preview_camera) GEN_USERINTERFACE.Elements_SetToRedraw(preview_camera, true);
+      if(combo_cameras && combo_cameras->GetFather())
+        {
+          GEN_USERINTERFACE.Elements_SetToRedraw(combo_cameras->GetFather(), true);
+        }
+    }
+  cameras_menu_was_open = cameras_menu_open;
+
+  if(cameras_menu_open)
+    {
+      Camera_MarkFrameAlive();
+    }
+   else
+    {
+      Camera_UpdatePreview(canvas);
+      UI_DrawPreviewOverlays();
+      if(preview_camera) GEN_USERINTERFACE.Elements_SetToRedraw(preview_camera, true);
+      if(camera_menu_cleanup_frames > 0) camera_menu_cleanup_frames--;
+    }
   Videos_UpdatePlayback(canvas);
-
-  // Meta pills on the video image (titles/status stay in live_hdr/play_hdr).
-  UI_DrawPreviewOverlays();
-
-  // Camera blit is outside rebuild areas — re-dirty so neighbors restore correctly.
-  if(preview_camera) GEN_USERINTERFACE.Elements_SetToRedraw(preview_camera, true);
 
   #ifdef DEBUG_ACTIVE
   // Bottom-right, same contract as XTraceMonitor (auto X + baseline near foot).
@@ -2530,8 +2779,428 @@ bool UI_VIDEO::DrawFrame()
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
+* @fn         bool UI_VIDEO::Camera_SyncDeviceList(bool* listchanged)
+* @brief      Re-searches capture devices and refreshes the cameras combo when the set changes.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_SyncDeviceList(bool* listchanged)
+{
+  #ifdef DIO_CAMERA_ACTIVE
+
+  if(listchanged) (*listchanged) = false;
+
+  if(!cameraenum)
+    {
+      cameraenum = GEN_DIOFACTORY.CreateCameraEnumDevices();
+      if(!cameraenum) return false;
+    }
+
+  cameraenum->Search();
+
+  XVECTOR<DIOCAMERADEVICE*>* devices = cameraenum->GetDevices();
+  XDWORD                     n       = devices ? devices->GetSize() : 0;
+
+  XSTRING fingerprint;
+  for(XDWORD c=0; c<n; c++)
+    {
+      DIOCAMERADEVICE* device = devices->Get(c);
+      if(!device) continue;
+      fingerprint.Add(device->GetID()->Get());
+      fingerprint.Add(NL("|"));
+      fingerprint.Add(device->GetName()->Get());
+      fingerprint.Add(NL(";"));
+    }
+
+  bool changed = fingerprint.Compare(camera_list_fingerprint.Get()) != 0;
+  if(!changed && !camera_combo_refresh_pending) return true;
+
+  // Dropdown open: never CloseMenu/ClearItems here — hotplug Search() can flap the fingerprint
+  // and would dismiss mid-pick ("USB no cambia") leaving FlushClearPending "rastros".
+  if(combo_cameras && combo_cameras->IsMenuVisible())
+    {
+      if(changed)
+        {
+          camera_list_fingerprint = fingerprint;
+          camera_combo_refresh_pending = true;
+          if(listchanged) (*listchanged) = true;
+        }
+      return true;
+    }
+
+  const bool had_pending = camera_combo_refresh_pending;
+  camera_list_fingerprint = fingerprint;
+  camera_combo_refresh_pending = false;
+  if(listchanged) (*listchanged) = changed || had_pending;
+
+  if(combo_cameras)
+    {
+      combo_cameras->ClearItems();
+
+      for(XDWORD c=0; c<n; c++)
+        {
+          DIOCAMERADEVICE* device = devices->Get(c);
+          if(!device) continue;
+
+          XSTRING display = (*device->GetName());
+          if(display.IsEmpty()) display = (*device->GetID());
+
+          // Always number rows when more than one device — duplicate friendly names are common
+          // ("USB Camera") and even distinct names benefit from a stable ordinal in the combo.
+          if(n > 1)
+            {
+              XSTRING unique;
+              unique.Format(NL("[%u] %s"), (XDWORD)(c + 1), display.Get());
+              display = unique;
+            }
+
+          combo_cameras->AddItem(display, (*device->GetID()));
+
+          XSTRING log;
+          log.Format(NL("Camara detectada: %s"), display.Get());
+          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, log.Get());
+        }
+
+      if(n > 0)
+        {
+          if(combo_cameras->GetLayout()) combo_cameras->EnsureMenu(combo_cameras->GetLayout());
+        }
+       else
+        {
+          if(combo_cameras->GetText()) combo_cameras->GetText()->Set(NL("(no cameras)"));
+          cameraselectedid.Empty();
+          cameraselectedname.Empty();
+        }
+
+      // Keep the field label in sync with the (possibly renumbered) item displays.
+      if(n > 0 && !cameraselectedid.IsEmpty() && combo_cameras->GetText())
+        {
+          bool set = false;
+          const int nitems = combo_cameras->GetItemCount();
+          for(int i=0; i<nitems; i++)
+            {
+              UI_ELEMENT_COMBO_ITEM* item = combo_cameras->GetItem(i);
+              if(!item) continue;
+              if(item->value.Compare(cameraselectedid.Get(), true) != 0) continue;
+              if(!item->display.IsEmpty()) combo_cameras->GetText()->Set(item->display.Get());
+              set = true;
+              break;
+            }
+          if(!set && !cameraselectedname.IsEmpty())
+            {
+              combo_cameras->GetText()->Set(cameraselectedname.Get());
+            }
+        }
+
+      // Chevron dim / drop hit depends on item count — force a redraw of the field chrome.
+      GEN_USERINTERFACE.Elements_SetToRedraw(combo_cameras, true);
+    }
+
+  return true;
+
+  #else
+
+  if(listchanged) (*listchanged) = false;
+  return false;
+
+  #endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Camera_ResolveSelectedFromList()
+* @brief      Keeps cameraselectedid aligned with the current enum (name-stable across index shifts).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_ResolveSelectedFromList()
+{
+  #ifdef DIO_CAMERA_ACTIVE
+
+  if(!cameraenum) return false;
+
+  XVECTOR<DIOCAMERADEVICE*>* devices = cameraenum->GetDevices();
+  XDWORD                     n       = devices ? devices->GetSize() : 0;
+  if(!n) return false;
+
+  if(!cameraselectedid.IsEmpty() || !cameraselectedname.IsEmpty())
+    {
+      for(XDWORD c=0; c<n; c++)
+        {
+          DIOCAMERADEVICE* device = devices->Get(c);
+          if(!device) continue;
+
+          bool hit = (!cameraselectedid.IsEmpty() && !device->GetID()->Compare(cameraselectedid.Get(), true)) ||
+                     (!cameraselectedname.IsEmpty() && !device->GetName()->Compare(cameraselectedname.Get(), true));
+          if(!hit) continue;
+
+          cameraselectedid   = (*device->GetID());
+          cameraselectedname = (*device->GetName());
+          if(combo_cameras && combo_cameras->GetText())
+            {
+              // Prefer combo item display (may include "[1] " / "[2] "); raw device names
+              // alone made every pick look like it "did not change".
+              bool set = false;
+              const int nitems = combo_cameras->GetItemCount();
+              for(int i=0; i<nitems; i++)
+                {
+                  UI_ELEMENT_COMBO_ITEM* item = combo_cameras->GetItem(i);
+                  if(!item) continue;
+                  if(item->value.Compare(cameraselectedid.Get(), true) != 0) continue;
+                  if(!item->display.IsEmpty()) combo_cameras->GetText()->Set(item->display.Get());
+                   else                        combo_cameras->GetText()->Set(cameraselectedid.Get());
+                  set = true;
+                  break;
+                }
+              if(!set)
+                {
+                  XSTRING display = cameraselectedname;
+                  if(display.IsEmpty()) display = cameraselectedid;
+                  combo_cameras->GetText()->Set(display.Get());
+                }
+            }
+          return true;
+        }
+    }
+
+  return false;
+
+  #else
+
+  return false;
+
+  #endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Camera_SelectedStillPresent()
+* @brief      True when the preferred camera id/name is still in the live enum list.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_SelectedStillPresent()
+{
+  return Camera_ResolveSelectedFromList();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Camera_PickFallbackDevice()
+* @brief      Selects the first enumerated camera (failover / first-connect).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_PickFallbackDevice()
+{
+  #ifdef DIO_CAMERA_ACTIVE
+
+  if(!cameraenum) return false;
+
+  XVECTOR<DIOCAMERADEVICE*>* devices = cameraenum->GetDevices();
+  if(!devices || !devices->GetSize()) return false;
+
+  DIOCAMERADEVICE* first = devices->Get(0);
+  if(!first) return false;
+
+  cameraselectedid     = (*first->GetID());
+  cameraselectedname   = (*first->GetName());
+  camera_user_selected = false;
+
+  if(combo_cameras && combo_cameras->GetText())
+    {
+      XSTRING display = cameraselectedname;
+      if(display.IsEmpty()) display = cameraselectedid;
+      combo_cameras->GetText()->Set(display.Get());
+    }
+
+  return true;
+
+  #else
+
+  return false;
+
+  #endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Camera_MarkFrameAlive()
+* @brief      Resets the capture stall watchdog after a fresh frame.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_MarkFrameAlive()
+{
+  camera_stream_stalled = false;
+  if(camera_frame_timer) camera_frame_timer->Reset();
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Camera_IsStreamStalled()
+* @brief      True when an "active" camera stopped delivering frames.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_IsStreamStalled()
+{
+  #ifdef DIO_CAMERA_ACTIVE
+
+  if(!camera || !camera->IsActive()) return false;
+  if(camera_stream_stalled) return true;
+  if(camera_frame_timer && camera_frame_timer->GetMeasureMilliSeconds() >= UI_VIDEO_CAMERA_STALL_MS)
+    {
+      camera_stream_stalled = true;
+      return true;
+    }
+
+  #endif
+
+  return false;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Camera_HotplugUpdate()
+* @brief      Dynamic plug/unplug: refresh enum, failover, auto-connect, disconnected LED state.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_HotplugUpdate()
+{
+  #ifdef DIO_CAMERA_ACTIVE
+
+  bool listchanged = false;
+  Camera_SyncDeviceList(&listchanged);
+
+  XVECTOR<DIOCAMERADEVICE*>* devices = cameraenum ? cameraenum->GetDevices() : NULL;
+  XDWORD                     n       = devices ? devices->GetSize() : 0;
+
+  bool selected_ok = Camera_ResolveSelectedFromList();
+  bool stream_dead = Camera_IsStreamStalled();
+  bool need_open   = false;
+  bool need_close  = false;
+
+  if(camera)
+    {
+      if(!camera->IsActive() || stream_dead || !selected_ok)
+        {
+          need_close = true;
+        }
+    }
+
+  if(need_close)
+    {
+      XSTRING oldname = cameraselectedname;
+      Camera_Close();
+
+      if(selected_ok)
+        {
+          // Same device still listed: try reopen (transient stall).
+          if(Camera_OpenSelected())
+            {
+              XSTRING msg;
+              msg.Format(NL("Camara reconectada: %s"), cameraselectedname.IsEmpty() ? cameraselectedid.Get() : cameraselectedname.Get());
+              UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
+              return true;
+            }
+        }
+
+      // Never steal a deliberate combo pick: only failover when the chosen device is gone.
+      if(!camera_user_selected || !selected_ok)
+        {
+          if(n > 0 && Camera_PickFallbackDevice() && Camera_OpenSelected())
+            {
+              XSTRING msg;
+              msg.Format(NL("Camara cambiada: %s"), cameraselectedname.IsEmpty() ? cameraselectedid.Get() : cameraselectedname.Get());
+              if(!oldname.IsEmpty())
+                {
+                  XSTRING more;
+                  more.Format(NL(" (antes %s)"), oldname.Get());
+                  msg.Add(more);
+                }
+              UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
+              return true;
+            }
+        }
+
+      if(!selected_ok)
+        {
+          cameraselectedid.Empty();
+          cameraselectedname.Empty();
+          if(combo_cameras && combo_cameras->GetText()) combo_cameras->GetText()->Set(NL("(no cameras)"));
+          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("Camara desconectada"));
+        }
+       else
+        {
+          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("No se pudo reabrir la camara seleccionada"));
+        }
+      return true;
+    }
+
+  if(!camera && n > 0)
+    {
+      if(!selected_ok && !camera_user_selected) Camera_PickFallbackDevice();
+      if(!cameraselectedid.IsEmpty()) need_open = true;
+    }
+
+  if(need_open)
+    {
+      if(Camera_OpenSelected())
+        {
+          XSTRING msg;
+          msg.Format(NL("Camara conectada: %s"), cameraselectedname.IsEmpty() ? cameraselectedid.Get() : cameraselectedname.Get());
+          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
+          return true;
+        }
+
+      // Listed but failed to open — try any other device once (unless the user just picked one).
+      if(!camera_user_selected && Camera_PickFallbackDevice() && Camera_OpenSelected())
+        {
+          XSTRING msg;
+          msg.Format(NL("Camara conectada: %s"), cameraselectedname.IsEmpty() ? cameraselectedid.Get() : cameraselectedname.Get());
+          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
+          return true;
+        }
+
+      if(!camera_user_selected)
+        {
+          Camera_Close();
+          if(combo_cameras && combo_cameras->GetText() && n == 0)
+            {
+              combo_cameras->GetText()->Set(NL("(no cameras)"));
+            }
+        }
+    }
+   else if(listchanged && camera && selected_ok && combo_cameras && combo_cameras->GetText())
+    {
+      XSTRING display = cameraselectedname;
+      if(display.IsEmpty()) display = cameraselectedid;
+      combo_cameras->GetText()->Set(display.Get());
+    }
+
+  return true;
+
+  #else
+
+  return false;
+
+  #endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
 * @fn         bool UI_VIDEO::Camera_Enum()
-* @brief      Enumerates cameras and fills the selection combo.
+* @brief      Enumerates cameras and fills the selection combo (startup).
 * @ingroup    EXAMPLES
 *
 * @return     bool : true if the operation is successful; otherwise false.
@@ -2547,49 +3216,15 @@ bool UI_VIDEO::Camera_Enum()
       cameraenum = NULL;
     }
 
-  cameraenum = GEN_DIOFACTORY.CreateCameraEnumDevices();
-  if(!cameraenum) return false;
+  camera_list_fingerprint.Empty();
+  Camera_SyncDeviceList(NULL);
 
-  cameraenum->Search();
-
-  if(combo_cameras)
+  if(!Camera_ResolveSelectedFromList())
     {
-      combo_cameras->ClearItems();
-
-      XVECTOR<DIOCAMERADEVICE*>* devices = cameraenum->GetDevices();
-      XDWORD                     n       = devices ? devices->GetSize() : 0;
-
-      for(XDWORD c=0; c<n; c++)
-        {
-          DIOCAMERADEVICE* device = devices->Get(c);
-          if(!device) continue;
-
-          XSTRING display;
-          XSTRING value;
-
-          display = (*device->GetName());
-          if(display.IsEmpty()) display = (*device->GetID());
-          value = (*device->GetID());
-
-          combo_cameras->AddItem(display, value);
-        }
-
-      if(n > 0)
-        {
-          DIOCAMERADEVICE* first = devices->Get(0);
-          if(first)
-            {
-              cameraselectedid = (*first->GetID());
-              if(combo_cameras->GetText()) combo_cameras->GetText()->Set(first->GetName()->Get());
-            }
-
-          if(combo_cameras->GetLayout()) combo_cameras->EnsureMenu(combo_cameras->GetLayout());
-        }
-       else
-        {
-          if(combo_cameras->GetText()) combo_cameras->GetText()->Set(NL("(no cameras)"));
-        }
+      Camera_PickFallbackDevice();
     }
+
+  if(camera_hotplug_timer) camera_hotplug_timer->Reset();
 
   return Camera_OpenSelected();
 
@@ -2608,6 +3243,108 @@ bool UI_VIDEO::Camera_Enum()
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
+* @fn         bool UI_VIDEO::Camera_ApplyPickedComboItem()
+* @brief      Opens the camera from combo_cameras last-applied index/value and logs the result.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_ApplyPickedComboItem()
+{
+  #ifdef DIO_CAMERA_ACTIVE
+
+  if(!combo_cameras) return false;
+
+  // Prefer menu index → item value (stable symlink). Never match by display
+  // label ("USB Camera (1)") against raw device names ("USB Camera").
+  cameraselectedid.Empty();
+  cameraselectedname.Empty();
+
+  const int idx = combo_cameras->GetLastAppliedIndex();
+  UI_ELEMENT_COMBO_ITEM* picked = (idx >= 0) ? combo_cameras->GetItem(idx) : NULL;
+  if(picked && !picked->value.IsEmpty())
+    {
+      cameraselectedid = picked->value;
+    }
+   else if(combo_cameras->GetLastAppliedValue() && !combo_cameras->GetLastAppliedValue()->IsEmpty())
+    {
+      cameraselectedid = (*combo_cameras->GetLastAppliedValue());
+    }
+
+  if(cameraenum && !cameraselectedid.IsEmpty())
+    {
+      XVECTOR<DIOCAMERADEVICE*>* devices = cameraenum->GetDevices();
+      XDWORD n = devices ? devices->GetSize() : 0;
+      for(XDWORD c=0; c<n; c++)
+        {
+          DIOCAMERADEVICE* device = devices->Get(c);
+          if(!device) continue;
+          if(device->GetID()->Compare(cameraselectedid.Get(), true) != 0) continue;
+          cameraselectedid   = (*device->GetID());
+          cameraselectedname = (*device->GetName());
+          break;
+        }
+    }
+  camera_user_selected = true;
+
+  XSTRING before = cameraselectedid;
+  if(!Camera_OpenSelected())
+    {
+      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("No se pudo abrir la camara seleccionada"));
+      return false;
+    }
+
+  XSTRING msg;
+  msg.Format(NL("Camara seleccionada: %s"), cameraselectedname.IsEmpty() ? before.Get() : cameraselectedname.Get());
+  UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
+  return true;
+
+  #else
+
+  return false;
+
+  #endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Camera_TryPickOpenMenuOption(int design_x, int design_y)
+* @brief      If the cameras dropdown is open and (x,y) hits an option, apply it.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_TryPickOpenMenuOption(int design_x, int design_y)
+{
+  if(!combo_cameras || !combo_cameras->IsMenuVisible()) return false;
+
+  UI_ELEMENT_MENU* menu = combo_cameras->Get_UIMenu();
+  if(!menu || !menu->IsVisible() || !menu->GetComposeElements()) return false;
+
+  UI_ELEMENT* hit = NULL;
+  for(XDWORD i=0; i<menu->GetComposeElements()->GetSize(); i++)
+    {
+      UI_ELEMENT* child = menu->GetComposeElements()->Get(i);
+      if(!child || child->GetType() != UI_ELEMENT_TYPE_OPTION || !child->GetBoundaryLine()) continue;
+
+      UI_BOUNDARYLINE bline;
+      bline.x      = child->GetXPositionWithScroll();
+      bline.y      = child->GetYPositionWithScroll();
+      bline.width  = child->GetBoundaryLine()->width;
+      bline.height = child->GetBoundaryLine()->height;
+      if(!bline.IsWithin(design_x, design_y)) continue;
+      hit = child;
+    }
+
+  if(!hit) return false;
+
+  if(!combo_cameras->ApplyMenuOption(hit)) return false;
+  Camera_ApplyPickedComboItem();
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
 * @fn         bool UI_VIDEO::Camera_OpenSelected()
 * @brief      Opens / activates the selected camera.
 * @ingroup    EXAMPLES
@@ -2619,16 +3356,41 @@ bool UI_VIDEO::Camera_OpenSelected()
 {
   #ifdef DIO_CAMERA_ACTIVE
 
-  Camera_Close();
-
   if(cameraselectedid.IsEmpty()) return false;
+
+  Camera_ResolveSelectedFromList();
+
+  // Already streaming this device — do not tear down/reopen (looks like "USB no cambia").
+  if(camera && camera->IsActive())
+    {
+      XSTRING* cur = camera->GetConfig() ? camera->GetConfig()->GetDeviceID() : NULL;
+      if(cur && !cur->Compare(cameraselectedid.Get(), true))
+        {
+          if(combo_cameras && combo_cameras->GetText())
+            {
+              const int nitems = combo_cameras->GetItemCount();
+              for(int i=0; i<nitems; i++)
+                {
+                  UI_ELEMENT_COMBO_ITEM* item = combo_cameras->GetItem(i);
+                  if(!item) continue;
+                  if(item->value.Compare(cameraselectedid.Get(), true) != 0) continue;
+                  if(!item->display.IsEmpty()) combo_cameras->GetText()->Set(item->display.Get());
+                  break;
+                }
+            }
+          Camera_MarkFrameAlive();
+          return true;
+        }
+    }
+
+  Camera_Close();
 
   DIOCAMERACONFIG config;
   config.SetType(DIOCAMERA_TYPE_USB_WEB);
   (*config.GetDeviceID()) = cameraselectedid;
   config.SetWidth(UI_VIDEO_CAM_DEFAULT_WIDTH);
   config.SetHeight(UI_VIDEO_CAM_DEFAULT_HEIGHT);
-  config.SetFPS(UI_VIDEO_CAM_DEFAULT_FPS);
+  config.SetFPS(Camera_GetCaptureFPS());
   config.SetPixelFormat(DIOCAMERA_PIXELFORMAT_RGB24);
 
   camera = GEN_DIOFACTORY.CreateCamera(&config);
@@ -2652,6 +3414,41 @@ bool UI_VIDEO::Camera_OpenSelected()
   camerawidth  = UI_VIDEO_CAM_DEFAULT_WIDTH;
   cameraheight = UI_VIDEO_CAM_DEFAULT_HEIGHT;
   cameralastseq = 0;
+
+  // Shared [CAPTURA] orientation for every camera (0° = landscape / window apaisada).
+  camera_orient_ccw = Camera_GetCaptureOrientCCW();
+  Camera_UpdateCaptureChrome();
+
+  {
+    XSTRING msg;
+    msg.Format(NL("Camara abierta (%u FPS, orient %d deg)."), Camera_GetCaptureFPS(), camera_orient_ccw);
+    UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
+  }
+
+  Camera_MarkFrameAlive();
+
+  if(combo_cameras && combo_cameras->GetText())
+    {
+      // Prefer the combo item's display (may include "[2] " disambiguation).
+      bool set = false;
+      const int nitems = combo_cameras->GetItemCount();
+      for(int i=0; i<nitems; i++)
+        {
+          UI_ELEMENT_COMBO_ITEM* item = combo_cameras->GetItem(i);
+          if(!item) continue;
+          if(item->value.Compare(cameraselectedid.Get(), true) != 0) continue;
+          if(!item->display.IsEmpty()) combo_cameras->GetText()->Set(item->display.Get());
+           else                        combo_cameras->GetText()->Set(cameraselectedid.Get());
+          set = true;
+          break;
+        }
+      if(!set)
+        {
+          XSTRING display = cameraselectedname;
+          if(display.IsEmpty()) display = cameraselectedid;
+          combo_cameras->GetText()->Set(display.Get());
+        }
+    }
 
   return true;
 
@@ -2712,6 +3509,245 @@ bool UI_VIDEO::Camera_Close()
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
+* @fn         bool UI_VIDEO::Camera_LoadFrameBitmap(DIOCAMERAFRAME& frame)
+* @brief      Copies a top-down RGB24 camera frame into camerabmp (positive AGG stride) and applies
+*             camera_orient_ccw so live preview and MP4 recording share the same pixels.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_LoadFrameBitmap(DIOCAMERAFRAME& frame)
+{
+  #ifdef DIO_CAMERA_ACTIVE
+
+  if(!frame.GetBuffer() || !frame.GetBuffer()->Get()) return false;
+  if(frame.GetPixelFormat() != DIOCAMERA_PIXELFORMAT_RGB24) return false;
+
+  XDWORD sw = frame.GetWidth();
+  XDWORD sh = frame.GetHeight();
+  if(!sw || !sh) return false;
+
+  const XBYTE* src = frame.GetBuffer()->Get();
+  const XDWORD srcstride = sw * 3;
+  if(frame.GetBuffer()->GetSize() < srcstride * sh) return false;
+
+  // Prefer live member (cycled in UI); fall back to [CAPTURA] if somehow unset.
+  int rot = camera_orient_ccw;
+  if(rot % 90 != 0) rot = Camera_GetCaptureOrientCCW();
+  rot = rot % 360;
+  if(rot < 0) rot += 360;
+
+  XDWORD dw = sw;
+  XDWORD dh = sh;
+  if(rot == 90 || rot == 270) { dw = sh; dh = sw; }
+
+  const XDWORD dststride = dw * 3;
+  const XDWORD dstsize   = dststride * dh;
+
+  // Top-down RGB ↔ isbufferinverse=true (positive stride). Keeps PutBitmap and FFmpeg aligned.
+  if(!camerabmp || (XDWORD)camerabmp->GetWidth() != dw || (XDWORD)camerabmp->GetHeight() != dh || !camerabmp->IsBufferInverse())
+    {
+      if(camerabmp) GRPFACTORY::GetInstance().DeleteBitmap(camerabmp);
+      camerabmp = GRPFACTORY::GetInstance().CreateBitmap((int)dw, (int)dh, GRPPROPERTYMODE_24_RGB_888, true);
+      if(!camerabmp) return false;
+    }
+
+  if((XDWORD)camerabmp->GetBufferSize() < dstsize) return false;
+  XBYTE* dst = camerabmp->GetBuffer();
+  if(!dst) return false;
+
+  if(rot == 0)
+    {
+      memcpy(dst, src, dstsize);
+    }
+   else if(rot == 180)
+    {
+      for(XDWORD y=0; y<sh; y++)
+        {
+          const XBYTE* srow = src + y * srcstride;
+          XBYTE*       drow = dst + (sh - 1 - y) * dststride;
+          for(XDWORD x=0; x<sw; x++)
+            {
+              drow[(sw - 1 - x) * 3 + 0] = srow[x * 3 + 0];
+              drow[(sw - 1 - x) * 3 + 1] = srow[x * 3 + 1];
+              drow[(sw - 1 - x) * 3 + 2] = srow[x * 3 + 2];
+            }
+        }
+    }
+   else
+    {
+      for(XDWORD y=0; y<sh; y++)
+        {
+          for(XDWORD x=0; x<sw; x++)
+            {
+              XDWORD nx, ny;
+              if(rot == 90)
+                { nx = y; ny = sw - 1 - x; }
+               else
+                { nx = sh - 1 - y; ny = x; }
+
+              dst[ny * dststride + nx * 3 + 0] = src[y * srcstride + x * 3 + 0];
+              dst[ny * dststride + nx * 3 + 1] = src[y * srcstride + x * 3 + 1];
+              dst[ny * dststride + nx * 3 + 2] = src[y * srcstride + x * 3 + 2];
+            }
+        }
+    }
+
+  camerawidth  = dw;
+  cameraheight = dh;
+  return true;
+
+  #else
+
+  return false;
+
+  #endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         XDWORD UI_VIDEO::Camera_GetCaptureFPS()
+* @brief      Runtime capture/record FPS from [CAPTURA] (normalized).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+XDWORD UI_VIDEO::Camera_GetCaptureFPS()
+{
+  int fps = APPFLOW_CFG.GetCaptureFPS();
+  if(fps < UI_VIDEO_CAM_FPS_MIN) fps = UI_VIDEO_CAM_DEFAULT_FPS;
+  if(fps > UI_VIDEO_CAM_FPS_MAX) fps = UI_VIDEO_CAM_FPS_MAX;
+  return (XDWORD)fps;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         int UI_VIDEO::Camera_GetCaptureOrientCCW()
+* @brief      Shared capture orientation from [CAPTURA] (0 = landscape).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+int UI_VIDEO::Camera_GetCaptureOrientCCW()
+{
+  return APPFLOW_CFG.GetCaptureOrientCCW();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Camera_PersistCaptureCFG()
+* @brief      Writes current FPS + orientation into ui_video.ini [CAPTURA].
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_PersistCaptureCFG()
+{
+  APPFLOW_CFG.SetCaptureFPS((int)Camera_GetCaptureFPS());
+  APPFLOW_CFG.SetCaptureOrientCCW(camera_orient_ccw);
+  return APPFLOW_CFG.Save();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Camera_UpdateCaptureChrome()
+* @brief      Refreshes FPS / orientation button captions from current capture settings.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_UpdateCaptureChrome()
+{
+  auto set_btn_tx = [](XCHAR* btnname, XCHAR* text) -> void
+    {
+      UI_ELEMENT* btn = GEN_USERINTERFACE.Element_Get(btnname, UI_ELEMENT_TYPE_BUTTON);
+      if(!btn || !btn->GetComposeElements()) return;
+      for(XDWORD i=0; i<btn->GetComposeElements()->GetSize(); i++)
+        {
+          UI_ELEMENT* child = btn->GetComposeElements()->Get(i);
+          if(!child || !child->GetName() || child->GetName()->Compare(NL("tx"), true)) continue;
+          UI_ELEMENT_TEXT* tx = (UI_ELEMENT_TEXT*)child;
+          if(tx->GetText())
+            {
+              tx->GetText()->Set(text);
+              GEN_USERINTERFACE.Elements_SetToRedraw(tx);
+            }
+        }
+      GEN_USERINTERFACE.Elements_SetToRedraw(btn, true);
+    };
+
+  XSTRING fpslabel;
+  fpslabel.Format(NL("%u"), Camera_GetCaptureFPS());
+  set_btn_tx(NL("btn_cam_fps"), fpslabel.Get());
+
+  XSTRING rotlabel;
+  rotlabel.Format(NL("%d°"), camera_orient_ccw);
+  set_btn_tx(NL("btn_cam_rot"), rotlabel.Get());
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Camera_CycleFPS()
+* @brief      Cycles capture FPS 10→15→20→25→30→10. Persists [CAPTURA]; reopens camera if idle.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_CycleFPS()
+{
+  if(recording)
+    {
+      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("Deten la grabacion para cambiar FPS."));
+      return false;
+    }
+
+  int fps = (int)Camera_GetCaptureFPS() + UI_VIDEO_CAM_FPS_STEP;
+  if(fps > UI_VIDEO_CAM_FPS_MAX) fps = UI_VIDEO_CAM_FPS_MIN;
+  APPFLOW_CFG.SetCaptureFPS(fps);
+  Camera_PersistCaptureCFG();
+  Camera_UpdateCaptureChrome();
+
+  XSTRING msg;
+  msg.Format(NL("FPS captura: %u"), Camera_GetCaptureFPS());
+  UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
+
+  // Force re-open so MF picks the new frame rate (OpenSelected short-circuits same device).
+  if(camera && camera->IsActive() && !cameraselectedid.IsEmpty())
+    {
+      Camera_Close();
+      Camera_OpenSelected();
+    }
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Camera_CycleOrientation()
+* @brief      Cycles shared capture orientation 0→90→180→270 (CCW). 0° = landscape. Persists [CAPTURA].
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_CycleOrientation()
+{
+  camera_orient_ccw = (camera_orient_ccw + 90) % 360;
+  cameralastseq = 0; // force reload of next frame
+
+  APPFLOW_CFG.SetCaptureOrientCCW(camera_orient_ccw);
+  Camera_PersistCaptureCFG();
+  Camera_UpdateCaptureChrome();
+
+  XSTRING msg;
+  msg.Format(NL("Orientacion captura: %d deg (CCW)"), camera_orient_ccw);
+  UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
 * @fn         bool UI_VIDEO::Camera_UpdatePreview(GRP2DCANVAS* canvas)
 * @brief      Blits the latest camera frame into the camera preview area.
 * @ingroup    EXAMPLES
@@ -2734,6 +3770,7 @@ bool UI_VIDEO::Camera_UpdatePreview(GRP2DCANVAS* canvas)
   if(!frame.GetWidth() || !frame.GetHeight()) return false;
   if(frame.GetSequence() == cameralastseq) 
     {
+      // Do not reset the stall watchdog on a frozen sequence (unplug often leaves last frame).
       if(camerabmp && preview_camera)
         {
           BlitScaled(canvas, preview_camera, camerabmp, camerapreviewbmp);
@@ -2742,22 +3779,9 @@ bool UI_VIDEO::Camera_UpdatePreview(GRP2DCANVAS* canvas)
     }
 
   cameralastseq = frame.GetSequence();
-  camerawidth   = frame.GetWidth();
-  cameraheight  = frame.GetHeight();
+  Camera_MarkFrameAlive();
 
-  XDWORD need = camerawidth * cameraheight * 3;
-
-  if(!camerabmp || (XDWORD)camerabmp->GetWidth() != camerawidth || (XDWORD)camerabmp->GetHeight() != cameraheight)
-    {
-      if(camerabmp) GRPFACTORY::GetInstance().DeleteBitmap(camerabmp);
-      camerabmp = GRPFACTORY::GetInstance().CreateBitmap((int)camerawidth, (int)cameraheight, GRPPROPERTYMODE_24_RGB_888);
-      if(!camerabmp) return false;
-    }
-
-  if(frame.GetBuffer()->GetSize() < need) return false;
-  if((XDWORD)camerabmp->GetBufferSize() < need) return false;
-
-  memcpy(camerabmp->GetBuffer(), frame.GetBuffer()->Get(), need);
+  if(!Camera_LoadFrameBitmap(frame)) return false;
 
   if(preview_camera)
     {
@@ -2846,9 +3870,7 @@ bool UI_VIDEO::Camera_StartRecord()
     }
 
   if(!got) return false;
-
-  camerawidth  = frame.GetWidth();
-  cameraheight = frame.GetHeight();
+  if(!Camera_LoadFrameBitmap(frame)) return false;
 
   XPATH outpath;
   if(!BuildRecordFileName(outpath)) return false;
@@ -2856,7 +3878,7 @@ bool UI_VIDEO::Camera_StartRecord()
   GRPVIDEOFILE_PROPERTYS props;
   props.width     = camerawidth;
   props.height    = cameraheight;
-  props.framerate = UI_VIDEO_CAM_DEFAULT_FPS;
+  props.framerate = Camera_GetCaptureFPS();
   props.bitrate   = 1500000;
   props.quality   = 75;
   props.codecstr  = NL("H264");
@@ -2873,25 +3895,23 @@ bool UI_VIDEO::Camera_StartRecord()
 
   recording = true;
 
-  if(!camerabmp || (XDWORD)camerabmp->GetWidth() != camerawidth || (XDWORD)camerabmp->GetHeight() != cameraheight)
-    {
-      if(camerabmp) GRPFACTORY::GetInstance().DeleteBitmap(camerabmp);
-      camerabmp = GRPFACTORY::GetInstance().CreateBitmap((int)camerawidth, (int)cameraheight, GRPPROPERTYMODE_24_RGB_888);
-    }
+  // Pace MP4 frames to the tagged FPS (wall clock). Writing only on new camera sequences
+  // under-fills the file when the UI loop is slower than 30 Hz → playback runs fast.
+  if(record_timer) record_timer->Reset();
+  record_next_ms = 0;
 
-  XDWORD need = camerawidth * cameraheight * 3;
-  if(camerabmp && frame.GetBuffer()->GetSize() >= need && (XDWORD)camerabmp->GetBufferSize() >= need)
-    {
-      memcpy(camerabmp->GetBuffer(), frame.GetBuffer()->Get(), need);
-      recordfile->AddBitmapFrame(camerabmp);
-    }
-
+  recordfile->AddBitmapFrame(camerabmp);
   cameralastseq = frame.GetSequence();
+  {
+    XDWORD fps = Camera_GetCaptureFPS();
+    if(!fps) fps = UI_VIDEO_CAM_DEFAULT_FPS;
+    record_next_ms = (XQWORD)(1000 / fps);
+  }
 
   XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, NL("[UI_Video] Recording -> %s"), outpath.Get());
   {
     XSTRING msg;
-    msg.Format(NL("Grabacion iniciada: %s"), outpath.Get());
+    msg.Format(NL("Grabacion iniciada: %s (%u FPS)"), outpath.Get(), Camera_GetCaptureFPS());
     UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
   }
 
@@ -2947,24 +3967,35 @@ bool UI_VIDEO::Camera_UpdateRecord()
 {
   #ifdef DIO_CAMERA_ACTIVE
 
-  if(!recording || !recordfile || !camera) return false;
+  if(!recording || !recordfile || !camera || !record_timer) return false;
 
+  XDWORD fps = Camera_GetCaptureFPS();
+  if(!fps) fps = UI_VIDEO_CAM_DEFAULT_FPS;
+  const XDWORD period = 1000 / fps;
+  if(!period) return false;
+
+  // Refresh camerabmp whenever the capture thread published a newer sequence.
   DIOCAMERAFRAME frame;
-  if(!camera->GetLastFrame(frame)) return false;
-  if(!frame.GetBuffer() || !frame.GetBuffer()->GetSize()) return false;
-  if(frame.GetPixelFormat() != DIOCAMERA_PIXELFORMAT_RGB24) return false;
-  if(frame.GetSequence() == cameralastseq) return true;
-  if(frame.GetWidth() != camerawidth || frame.GetHeight() != cameraheight) return false;
+  if(camera->GetLastFrame(frame) &&
+     frame.GetBuffer() && frame.GetBuffer()->GetSize() &&
+     frame.GetPixelFormat() == DIOCAMERA_PIXELFORMAT_RGB24 &&
+     frame.GetWidth() && frame.GetHeight() &&
+     frame.GetSequence() != cameralastseq)
+    {
+      if(Camera_LoadFrameBitmap(frame)) cameralastseq = frame.GetSequence();
+    }
 
-  cameralastseq = frame.GetSequence();
-
-  XDWORD need = camerawidth * cameraheight * 3;
   if(!camerabmp) return false;
-  if(frame.GetBuffer()->GetSize() < need) return false;
-  if((XDWORD)camerabmp->GetBufferSize() < need) return false;
 
-  memcpy(camerabmp->GetBuffer(), frame.GetBuffer()->Get(), need);
-  recordfile->AddBitmapFrame(camerabmp);
+  // Catch up media time to wall clock: one AddBitmapFrame per FPS slot (hold last frame if needed).
+  XQWORD now = record_timer->GetMeasureMilliSeconds();
+  int    guard = 0;
+  while(record_next_ms <= now && guard < (int)(fps * 2))
+    {
+      if(!recordfile->AddBitmapFrame(camerabmp)) return false;
+      record_next_ms += period;
+      guard++;
+    }
 
   return true;
 
@@ -3154,6 +4185,12 @@ bool UI_VIDEO::Videos_OpenIndex(XDWORD index)
       msg.Format(NL("No se pudo leer el primer fotograma: %s"), name->Get());
       UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, msg.Get());
     }
+   else
+    {
+      GRPBITMAP* fb = preview_playback->GetFrameBitmap();
+      Preview_FitElementToSource(preview_playback, play_slot_x, play_slot_y, play_slot_w, play_slot_h,
+                                 fb->GetWidth(), fb->GetHeight());
+    }
 
   {
     XSTRING msg;
@@ -3180,6 +4217,10 @@ bool UI_VIDEO::Videos_Close()
   if(preview_playback) preview_playback->Close();
 
   play_img_x = play_img_y = play_img_w = play_img_h = 0.0;
+  if(preview_playback && play_slot_w > 0.0)
+    {
+      Preview_RestoreSlot(preview_playback, play_slot_x, play_slot_y, play_slot_w, play_slot_h);
+    }
 
   return true;
 }
@@ -3480,6 +4521,14 @@ bool UI_VIDEO::UserInterface_ElementSelected(UI_ELEMENT* element)
     {
       Videos_SelectRelative(1);
     }
+  else if(!ename->Compare(NL("btn_cam_fps"), true))
+    {
+      Camera_CycleFPS();
+    }
+  else if(!ename->Compare(NL("btn_cam_rot"), true))
+    {
+      Camera_CycleOrientation();
+    }
   else if(!ename->Compare(NL("btn_enlarge"), true) || !ename->Compare(NL("btn_fullscreen"), true))
     {
       if(GetMainScreen()) GetMainScreen()->Maximize(true);
@@ -3520,28 +4569,11 @@ bool UI_VIDEO::UserInterface_ElementSelected(UI_ELEMENT* element)
       UI_ELEMENT_COMBO* owner = UI_ELEMENT_COMBO::FindOwnerOfMenu(element);
       if(owner)
         {
+          // SelectedElement may already have applied; re-apply is idempotent and refreshes last_*.
           owner->ApplyMenuOption(element);
           if(owner == combo_cameras)
             {
-              #ifdef DIO_CAMERA_ACTIVE
-              if(cameraenum)
-                {
-                  XVECTOR<DIOCAMERADEVICE*>* devices = cameraenum->GetDevices();
-                  XDWORD n = devices ? devices->GetSize() : 0;
-                  for(XDWORD c=0; c<n; c++)
-                    {
-                      DIOCAMERADEVICE* device = devices->Get(c);
-                      if(!device) continue;
-                      if(!device->GetName()->Compare(owner->GetText()->Get(), true) ||
-                         !device->GetID()->Compare(owner->GetText()->Get(), true))
-                        {
-                          cameraselectedid = (*device->GetID());
-                          break;
-                        }
-                    }
-                }
-              Camera_OpenSelected();
-              #endif
+              Camera_ApplyPickedComboItem();
             }
            else if(owner == combo_videos && owner->GetText())
             {
@@ -3650,7 +4682,11 @@ void UI_VIDEO::HandleEvent(XEVENT* xevent)
 *---------------------------------------------------------------------------------------------------------------------*/
 void UI_VIDEO::Clean()
 {
-  xtimer            = NULL;
+  xtimer                 = NULL;
+  camera_hotplug_timer   = NULL;
+  camera_frame_timer     = NULL;
+  record_timer           = NULL;
+  record_next_ms         = 0;
 
   for(int c=0; c<UI_VIDEO_BUTTON_MAX; c++)
     {
@@ -3676,20 +4712,31 @@ void UI_VIDEO::Clean()
     }
   recs_preselect    = -1;
 
-  cameraenum        = NULL;
-  camera            = NULL;
-  camerabmp         = NULL;
-  camerapreviewbmp  = NULL;
-  cameralastseq     = 0;
-  camerawidth       = 0;
-  cameraheight      = 0;
+  cameraenum             = NULL;
+  camera                 = NULL;
+  cameraselectedid.Empty();
+  cameraselectedname.Empty();
+  camera_list_fingerprint.Empty();
+  camera_combo_refresh_pending = false;
+  camera_stream_stalled       = false;
+  camera_user_selected        = false;
+  cameras_menu_was_open       = false;
+  camera_menu_cleanup_frames  = 0;
+  camerabmp                   = NULL;
+  camerapreviewbmp       = NULL;
+  cameralastseq          = 0;
+  camerawidth            = 0;
+  cameraheight           = 0;
+  camera_orient_ccw      = 0;
   cam_img_x = cam_img_y = cam_img_w = cam_img_h = 0.0;
+  cam_slot_x = cam_slot_y = cam_slot_w = cam_slot_h = 0.0;
 
   recordfile        = NULL;
   recording         = false;
 
   videoselected     = 0;
   play_img_x = play_img_y = play_img_w = play_img_h = 0.0;
+  play_slot_x = play_slot_y = play_slot_w = play_slot_h = 0.0;
 }
 
 

@@ -89,7 +89,10 @@ enum UI_VIDEOBUTTONS
 
 #define UI_VIDEO_CAM_DEFAULT_WIDTH                640
 #define UI_VIDEO_CAM_DEFAULT_HEIGHT               480
-#define UI_VIDEO_CAM_DEFAULT_FPS                  15
+#define UI_VIDEO_CAM_DEFAULT_FPS                  15   // fallback; runtime uses APPFLOW_CFG [CAPTURA] fps
+#define UI_VIDEO_CAM_FPS_MIN                      10
+#define UI_VIDEO_CAM_FPS_MAX                      30
+#define UI_VIDEO_CAM_FPS_STEP                     5
 #define UI_VIDEO_SEEK_SECONDS                     2
 #define UI_VIDEO_REC_ROWS                         32
 #define UI_VIDEO_REC_ROW_HEIGHT                   30
@@ -111,6 +114,9 @@ enum UI_VIDEOBUTTONS
 #define UI_VIDEO_REC_BTN_COLOR_HOVER              NL("239,68,68")
 #define UI_VIDEO_PREVIEW_WIDTH                    656
 #define UI_VIDEO_PREVIEW_HEIGHT                   348
+// Hot-plug poll + stream stall (Windows Camera–style reconnect / disconnect).
+#define UI_VIDEO_CAMERA_HOTPLUG_MS                1000
+#define UI_VIDEO_CAMERA_STALL_MS                  2500
 
 // App-message console expand/collapse (single click; expanded = app-modal, chrome still live).
 #define UI_VIDEO_CONSOLE_LINES_COLLAPSED          4
@@ -140,6 +146,7 @@ class GRPBITMAP;
 class GRP2DCANVAS;
 class GRPVIDEOFILE;
 class DIOCAMERA;
+class DIOCAMERAFRAME;
 class DIOCAMERAENUMDEVICES;
 class DIOCAMERADEVICE;
 class UI_VIDEO_CFG;
@@ -195,14 +202,33 @@ class UI_VIDEO : public APPFLOWGRAPHICS, public XFSMACHINE
     bool                            UI_ApplyRecordingsSelectionChrome       ();
     bool                            UI_SetText                              (XCHAR* name, XCHAR* value);
     bool                            BlitScaled                              (GRP2DCANVAS* canvas, UI_ELEMENT* target, GRPBITMAP* source, GRPBITMAP*& scaledcache);
+    bool                            Preview_CaptureSlots                    ();
+    bool                            Preview_FitElementToSource              (UI_ELEMENT* el, double slot_x, double slot_y, double slot_w, double slot_h, int src_w, int src_h);
+    bool                            Preview_RestoreSlot                     (UI_ELEMENT* el, double slot_x, double slot_y, double slot_w, double slot_h);
 
     bool                            Camera_Enum                             ();
+    bool                            Camera_SyncDeviceList                   (bool* listchanged = NULL);
+    bool                            Camera_ResolveSelectedFromList          ();
+    bool                            Camera_SelectedStillPresent             ();
+    bool                            Camera_PickFallbackDevice               ();
+    bool                            Camera_HotplugUpdate                    ();
     bool                            Camera_OpenSelected                     ();
+    bool                            Camera_TryPickOpenMenuOption            (int design_x, int design_y);
+    bool                            Camera_ApplyPickedComboItem             ();
     bool                            Camera_Close                            ();
     bool                            Camera_UpdatePreview                    (GRP2DCANVAS* canvas);
+    bool                            Camera_LoadFrameBitmap                  (DIOCAMERAFRAME& frame);
+    XDWORD                          Camera_GetCaptureFPS                    ();
+    int                             Camera_GetCaptureOrientCCW              ();
+    bool                            Camera_CycleFPS                         ();
+    bool                            Camera_CycleOrientation                 ();
+    bool                            Camera_PersistCaptureCFG                ();
+    bool                            Camera_UpdateCaptureChrome              ();
     bool                            Camera_StartRecord                      ();
     bool                            Camera_StopRecord                       ();
     bool                            Camera_UpdateRecord                     ();
+    bool                            Camera_MarkFrameAlive                   ();
+    bool                            Camera_IsStreamStalled                  ();
 
     bool                            Videos_RefreshList                      ();
     bool                            Videos_OpenSelected                     ();
@@ -227,6 +253,9 @@ class UI_VIDEO : public APPFLOWGRAPHICS, public XFSMACHINE
     void                            Clean                                   ();
 
     XTIMER*                         xtimer;
+    XTIMER*                         camera_hotplug_timer;
+    XTIMER*                         camera_frame_timer;
+    XTIMER*                         record_timer;           // wall clock while recording (pace MP4 frames)
 
     INPBUTTON*                      button[UI_VIDEO_BUTTON_MAX];
     INPCURSOR*                      cursor;
@@ -248,19 +277,33 @@ class UI_VIDEO : public APPFLOWGRAPHICS, public XFSMACHINE
     DIOCAMERAENUMDEVICES*           cameraenum;
     DIOCAMERA*                      camera;
     XSTRING                         cameraselectedid;
+    XSTRING                         cameraselectedname;
+    XSTRING                         camera_list_fingerprint;
+    bool                            camera_combo_refresh_pending; // enum changed while dropdown open — apply after close
+    bool                            camera_stream_stalled;
+    bool                            camera_user_selected;   // true after combo pick; still allow failover if gone
+    bool                            cameras_menu_was_open;  // edge-detect menu close → force preview wipe
+    int                             camera_menu_cleanup_frames;
     GRPBITMAP*                      camerabmp;
     GRPBITMAP*                      camerapreviewbmp;
     XQWORD                          cameralastseq;
     XDWORD                          camerawidth;
     XDWORD                          cameraheight;
-    // Last letterboxed blit rect (screen top-left + size) for overlays on the image.
+    int                             camera_orient_ccw;   // extra 0/90/180/270 after MF (USB portrait → 90)
+    // Last blit rect (screen top-left + size) for overlays on the image.
     double                          cam_img_x;
     double                          cam_img_y;
     double                          cam_img_w;
     double                          cam_img_h;
+    // Authored max slots (EdgeBottom y); preview elements shrink to fitted video inside these.
+    double                          cam_slot_x;
+    double                          cam_slot_y;
+    double                          cam_slot_w;
+    double                          cam_slot_h;
 
     GRPVIDEOFILE*                   recordfile;
     bool                            recording;
+    XQWORD                          record_next_ms;         // next media time slot to stamp (1/fps pacing)
 
     XVECTOR<XSTRING*>               videofiles;
     XDWORD                          videoselected;
@@ -268,6 +311,10 @@ class UI_VIDEO : public APPFLOWGRAPHICS, public XFSMACHINE
     double                          play_img_y;
     double                          play_img_w;
     double                          play_img_h;
+    double                          play_slot_x;
+    double                          play_slot_y;
+    double                          play_slot_w;
+    double                          play_slot_h;
 };
 
 

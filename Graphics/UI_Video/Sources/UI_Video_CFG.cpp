@@ -121,6 +121,12 @@ bool UI_VIDEO_CFG::DoVariableMapping()
       return false;
     }
 
+  AddRemark(UI_VIDEOCFG_SECTION_CAPTURA, NL("--------------------------------------------------------------------------------------------------------------------------------------------"), 0, 1);
+  AddRemark(UI_VIDEOCFG_SECTION_CAPTURA, NL(" Capture section: shared FPS and orientation for all cameras"), 0, 2);
+
+  AddValue(XFILECFG_VALUETYPE_INT, UI_VIDEOCFG_SECTION_CAPTURA, UI_VIDEOCFG_CAPTURA_FPS       , &captura_fps        , NL("Capture / record FPS (10..30 step 5)"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_INT, UI_VIDEOCFG_SECTION_CAPTURA, UI_VIDEOCFG_CAPTURA_ORIENT_CCW, &captura_orient_ccw , NL("Capture orientation CCW degrees (0/90/180/270; 0 = landscape)"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+
   return true;
 }
 
@@ -136,7 +142,7 @@ bool UI_VIDEO_CFG::DoVariableMapping()
 *---------------------------------------------------------------------------------------------------------------------*/
 bool UI_VIDEO_CFG::DoDefault()
 {
-  if(!APPFLOWCFG::DoDefault()) 
+  if(!APPFLOWCFG::DoDefault())
     {
       return false;
     }
@@ -144,7 +150,7 @@ bool UI_VIDEO_CFG::DoDefault()
   //------------------------------------------------------------------------------
 
   GEN_XTRACE_NET_CFG_DEFAULT_01
-  
+
   //------------------------------------------------------------------------------
 
   log_isactive                            = true;
@@ -166,9 +172,105 @@ bool UI_VIDEO_CFG::DoDefault()
   log_maxsize                           = 3000;
   log_reductionpercent                  = 10;
 
+  captura_fps                           = UI_VIDEOCFG_CAPTURA_FPS_DEFAULT;
+  captura_orient_ccw                    = UI_VIDEOCFG_CAPTURA_ORIENT_DEFAULT;
+
   //------------------------------------------------------------------------------
 
   return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         int UI_VIDEO_CFG::GetCaptureFPS()
+* @brief      Capture / record frames per second.
+* @ingroup    EXAMPLES
+*
+* @return     int : FPS value.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+int UI_VIDEO_CFG::GetCaptureFPS()
+{
+  return captura_fps;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void UI_VIDEO_CFG::SetCaptureFPS(int fps)
+* @brief      Store capture FPS (persisted on Save).
+* @ingroup    EXAMPLES
+*
+* @param[in]  fps : Fps value.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+void UI_VIDEO_CFG::SetCaptureFPS(int fps)
+{
+  captura_fps = fps;
+  NormalizeCaptureValues();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         int UI_VIDEO_CFG::GetCaptureOrientCCW()
+* @brief      Shared capture orientation in degrees CCW (0 = landscape / window apaisada).
+* @ingroup    EXAMPLES
+*
+* @return     int : Degrees.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+int UI_VIDEO_CFG::GetCaptureOrientCCW()
+{
+  return captura_orient_ccw;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void UI_VIDEO_CFG::SetCaptureOrientCCW(int degrees_ccw)
+* @brief      Store capture orientation (persisted on Save).
+* @ingroup    EXAMPLES
+*
+* @param[in]  degrees_ccw : Degrees ccw value.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+void UI_VIDEO_CFG::SetCaptureOrientCCW(int degrees_ccw)
+{
+  captura_orient_ccw = degrees_ccw;
+  NormalizeCaptureValues();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO_CFG::NormalizeCaptureValues()
+* @brief      Clamps FPS to {10,15,20,25,30} and orientation to {0,90,180,270}.
+* @ingroup    EXAMPLES
+*
+* @return     bool : true if a value was corrected.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO_CFG::NormalizeCaptureValues()
+{
+  bool changed = false;
+
+  int fps = captura_fps;
+  if(fps < 10) fps = 10;
+  if(fps > 30) fps = 30;
+  fps = ((fps + 2) / 5) * 5;   // nearest step of 5
+  if(fps < 10) fps = 10;
+  if(fps > 30) fps = 30;
+  if(fps != captura_fps) { captura_fps = fps; changed = true; }
+
+  int orient = captura_orient_ccw % 360;
+  if(orient < 0) orient += 360;
+  orient = ((orient + 45) / 90) * 90;
+  if(orient >= 360) orient = 0;
+  if(orient != captura_orient_ccw) { captura_orient_ccw = orient; changed = true; }
+
+  return changed;
 }
 
 
@@ -190,6 +292,7 @@ UI_VIDEO_CFG::UI_VIDEO_CFG(XCHAR* namefile) : APPFLOWCFG(namefile)
   if(namefile)
     {
       Ini<UI_VIDEO_CFG>();
+      NormalizeCaptureValues();
     }
 }
 
@@ -222,9 +325,6 @@ UI_VIDEO_CFG::~UI_VIDEO_CFG()
 *---------------------------------------------------------------------------------------------------------------------*/
 void UI_VIDEO_CFG::Clean()
 {
-
+  captura_fps        = UI_VIDEOCFG_CAPTURA_FPS_DEFAULT;
+  captura_orient_ccw = UI_VIDEOCFG_CAPTURA_ORIENT_DEFAULT;
 }
-
-
-
-
