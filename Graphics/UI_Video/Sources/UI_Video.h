@@ -128,6 +128,17 @@ enum UI_VIDEOBUTTONS
 #define UI_VIDEO_LAYOUT_WIDTH                     1400
 // Base 882 + (66-62) so the 8px bottom margin stays after the taller console.
 #define UI_VIDEO_LAYOUT_HEIGHT                    886
+// Custom chrome caption occupies design y 0..46; content EdgeTop starts at 54 (8px gap).
+#define UI_VIDEO_CHROME_HEIGHT                    46
+#define UI_VIDEO_CONTENT_TOP                      54
+
+
+enum UI_VIDEO_ENLARGEMODE
+{
+  UI_VIDEO_ENLARGE_NONE                       = 0 ,
+  UI_VIDEO_ENLARGE_CAPTURE                        ,
+  UI_VIDEO_ENLARGE_PLAYBACK
+};
 
 
 /*---- CLASS ---------------------------------------------------------------------------------------------------------*/
@@ -189,6 +200,11 @@ class UI_VIDEO : public APPFLOWGRAPHICS, public XFSMACHINE
     bool                            UI_ConsoleHitTest                       (int screen_x, int screen_y);
     bool                            UI_ConsoleOnClick                       ();
     bool                            UI_IsChromeHit                          (int screen_x, int screen_y);
+    bool                            UI_SetElementAABB                       (UI_ELEMENT* el, double abs_x, double abs_y, double width, double height);
+    bool                            UI_SetEnlargeMode                       (UI_VIDEO_ENLARGEMODE mode);
+    bool                            UI_ApplyEnlargeLayout                   ();
+    bool                            UI_RestoreNormalLayout                  ();
+    bool                            UI_EnlargeExitHitTest                   (int screen_x, int screen_y);
     bool                            UI_ConsolePinToTail                     ();
     bool                            UI_ConsoleWipeRect                      (double left, double top, double right, double bottom, double pad = 8.0);
     int                             UI_RecsHitTest                          (int screen_x, int screen_y);
@@ -280,6 +296,30 @@ class UI_VIDEO : public APPFLOWGRAPHICS, public XFSMACHINE
     bool                            console_expanded;
     double                          console_foot_y;
     int                             console_gap_cleanup_frames;
+    UI_ELEMENT*                     btn_view_exit;
+    UI_VIDEO_ENLARGEMODE            enlarge_mode;
+    // Authored panel AABBs (EdgeBottom y) restored when leaving enlarge mode.
+    double                          panel_live_x;
+    double                          panel_live_y;
+    double                          panel_live_w;
+    double                          panel_live_h;
+    double                          panel_play_x;
+    double                          panel_play_y;
+    double                          panel_play_w;
+    double                          panel_play_h;
+    double                          panel_live_border;
+    double                          panel_play_border;
+    XDWORD                          panel_live_round;
+    XDWORD                          panel_play_round;
+    // Authored preview slots (copied after Preview_CaptureSlots).
+    double                          cam_slot_normal_x;
+    double                          cam_slot_normal_y;
+    double                          cam_slot_normal_w;
+    double                          cam_slot_normal_h;
+    double                          play_slot_normal_x;
+    double                          play_slot_normal_y;
+    double                          play_slot_normal_w;
+    double                          play_slot_normal_h;
     UI_ELEMENT*                     rec_rows[UI_VIDEO_REC_ROWS];
     int                             recs_preselect;   // hover index (-1 = none); UI_System-style preselect
 

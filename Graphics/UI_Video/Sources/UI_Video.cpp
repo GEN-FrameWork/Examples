@@ -608,9 +608,20 @@ bool UI_VIDEO::UpdateInput()
             {
               UI_ConsoleOnClick();
             }
+           else if(!edit_owned && enlarge_mode != UI_VIDEO_ENLARGE_NONE)
+            {
+              // Direct AABB hit: PreSelect/Select can miss the icon child of btn_view_exit.
+              if(UI_EnlargeExitHitTest(now_cursor_x, now_cursor_y))
+                {
+                  UI_SetEnlargeMode(UI_VIDEO_ENLARGE_NONE);
+                }
+               else if(UI_IsChromeHit(now_cursor_x, now_cursor_y))
+                {
+                  GEN_USERINTERFACE.SendEvent(UI_XEVENT_TYPE_INPUT_SELECCTION, now_cursor_x, now_cursor_y);
+                }
+            }
            else if(!edit_owned && console_expanded)
             {
-              // Modal: only custom chrome controls remain clickable (caption drag is platform-side).
               if(UI_IsChromeHit(now_cursor_x, now_cursor_y))
                 {
                   GEN_USERINTERFACE.SendEvent(UI_XEVENT_TYPE_INPUT_SELECCTION, now_cursor_x, now_cursor_y);
@@ -639,8 +650,9 @@ bool UI_VIDEO::UpdateInput()
     {
       if(button[UI_VIDEO_BUTTON_ESC]->IsPressed())
         {
-          // Expanded console: Esc collapses instead of quitting.
-          if(console_expanded) UI_ConsoleSetExpanded(false);
+          // Enlarge / expanded console: Esc exits that mode instead of quitting.
+          if(enlarge_mode != UI_VIDEO_ENLARGE_NONE) UI_SetEnlargeMode(UI_VIDEO_ENLARGE_NONE);
+           else if(console_expanded) UI_ConsoleSetExpanded(false);
            else                exitapp = true;
         }
     }
@@ -799,6 +811,8 @@ bool UI_VIDEO::UI_BindElements()
   preview_playback = (UI_ELEMENT_VIDEO*)GEN_USERINTERFACE.Element_Get(NL("play_preview"), UI_ELEMENT_TYPE_VIDEO);
   play_progress    = (UI_ELEMENT_PROGRESSBAR*)GEN_USERINTERFACE.Element_Get(NL("play_progress"), UI_ELEMENT_TYPE_PROGRESSBAR);
   log_console      = (UI_ELEMENT_CONSOLE*)GEN_USERINTERFACE.Element_Get(NL("log_console"), UI_ELEMENT_TYPE_CONSOLE);
+  btn_view_exit    = GEN_USERINTERFACE.Element_Get(NL("btn_view_exit"), UI_ELEMENT_TYPE_BUTTON);
+  if(btn_view_exit) btn_view_exit->SetVisible(false);
 
   for(int c=0; c<UI_VIDEO_REC_ROWS; c++)
     {
@@ -839,6 +853,32 @@ bool UI_VIDEO::UI_BindElements()
   UI_InitAppConsole();
   UI_AlignHeaderStatuses();
   Preview_CaptureSlots();
+
+  // Keep authored panel + slot AABBs for enlarge enter/exit.
+  UI_ELEMENT* livepanel = GEN_USERINTERFACE.Element_Get(NL("panel_live"), UI_ELEMENT_TYPE_FORM);
+  if(livepanel && livepanel->GetBoundaryLine())
+    {
+      panel_live_x = livepanel->GetXPosition();
+      panel_live_y = livepanel->GetYPosition();
+      panel_live_w = livepanel->GetBoundaryLine()->width;
+      panel_live_h = livepanel->GetBoundaryLine()->height;
+      panel_live_border = livepanel->GetBorderWidth();
+      panel_live_round  = livepanel->GetRoundRect();
+    }
+  UI_ELEMENT* playpanel = GEN_USERINTERFACE.Element_Get(NL("panel_play"), UI_ELEMENT_TYPE_FORM);
+  if(playpanel && playpanel->GetBoundaryLine())
+    {
+      panel_play_x = playpanel->GetXPosition();
+      panel_play_y = playpanel->GetYPosition();
+      panel_play_w = playpanel->GetBoundaryLine()->width;
+      panel_play_h = playpanel->GetBoundaryLine()->height;
+      panel_play_border = playpanel->GetBorderWidth();
+      panel_play_round  = playpanel->GetRoundRect();
+    }
+  cam_slot_normal_x = cam_slot_x; cam_slot_normal_y = cam_slot_y;
+  cam_slot_normal_w = cam_slot_w; cam_slot_normal_h = cam_slot_h;
+  play_slot_normal_x = play_slot_x; play_slot_normal_y = play_slot_y;
+  play_slot_normal_w = play_slot_w; play_slot_normal_h = play_slot_h;
 
   return (preview_camera != NULL && preview_playback != NULL);
 }
@@ -966,6 +1006,8 @@ bool UI_VIDEO::UI_CacheTransportIcons()
       { NL("icons/forward.svg")   , 24.0, 24.0 },
       { NL("icons/next.svg")      , 24.0, 24.0 },
       { NL("icons/fullscreen.svg"), 24.0, 24.0 },
+      { NL("icons/return.png")      , 24.0, 24.0 },
+      { NL("icons/return_back.png") , 24.0, 24.0 },
       { NL("icons/record.png")    , 24.0, 24.0 },
     };
 
@@ -2005,6 +2047,9 @@ bool UI_VIDEO::UI_UpdateStatus()
     }
   UI_SetText(NL("play_status"), playlabel);
 
+  // Enlarge mode: only chrome + image + return — do not revive list/transport chrome.
+  if(enlarge_mode != UI_VIDEO_ENLARGE_NONE) return true;
+
   UI_AlignHeaderStatuses();
   UI_UpdatePreviewOverlays();
   // Re-apply list row stack each frame before UI::Update lays out (XML ypos would otherwise win).
@@ -2389,6 +2434,406 @@ bool UI_VIDEO::UI_PaintRecordingsRowBackgrounds(GRP2DCANVAS* canvas)
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
+* @fn         bool UI_VIDEO::UI_SetElementAABB(UI_ELEMENT* el, double abs_x, double abs_y, double width, double height)
+* @brief      Sets absolute EdgeBottom AABB (+ local coords when parented).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::UI_SetElementAABB(UI_ELEMENT* el, double abs_x, double abs_y, double width, double height)
+{
+  if(!el || !el->GetBoundaryLine() || width < 1.0 || height < 1.0) return false;
+
+  double local_x = abs_x;
+  double local_y = abs_y;
+  UI_ELEMENT* host = el->GetFather();
+  if(host)
+    {
+      local_x = abs_x - host->GetXPosition();
+      local_y = host->GetYPosition() - abs_y;
+    }
+
+  UI_BOUNDARYLINE* bl = el->GetBoundaryLine();
+  bl->x      = local_x;
+  bl->y      = local_y;
+  bl->width  = width;
+  bl->height = height;
+  el->SetIntrinsicWidth(width);
+  el->SetIntrinsicHeight(height);
+  el->SetXPosition(abs_x);
+  el->SetYPosition(abs_y);
+
+  UI_ELEMENT_FORM* form = dynamic_cast<UI_ELEMENT_FORM*>(el);
+  if(form && form->GetVisibleRect())
+    {
+      form->GetVisibleRect()->x      = abs_x;
+      form->GetVisibleRect()->y      = abs_y;
+      form->GetVisibleRect()->width  = width;
+      form->GetVisibleRect()->height = height;
+    }
+
+  GEN_USERINTERFACE.Elements_SetToRedraw(el, true);
+  if(host) GEN_USERINTERFACE.Elements_SetToRedraw(host, true);
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::UI_SetEnlargeMode(UI_VIDEO_ENLARGEMODE mode)
+* @brief      Enters/leaves maximized capture or playback view (below custom chrome).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::UI_SetEnlargeMode(UI_VIDEO_ENLARGEMODE mode)
+{
+  if(mode == enlarge_mode) return true;
+
+  if(mode != UI_VIDEO_ENLARGE_NONE && console_expanded)
+    {
+      UI_ConsoleSetExpanded(false);
+    }
+
+  // Close capture combos before hiding their host panel.
+  if(combo_cameras && combo_cameras->IsMenuVisible()) combo_cameras->CloseMenu();
+  if(combo_cam_res && combo_cam_res->IsMenuVisible()) combo_cam_res->CloseMenu();
+
+  enlarge_mode = mode;
+  if(enlarge_mode == UI_VIDEO_ENLARGE_NONE) return UI_RestoreNormalLayout();
+  return UI_ApplyEnlargeLayout();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::UI_EnlargeExitHitTest(int screen_x, int screen_y)
+* @brief      True when the point lies on the enlarge-mode return button.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::UI_EnlargeExitHitTest(int screen_x, int screen_y)
+{
+  if(enlarge_mode == UI_VIDEO_ENLARGE_NONE) return false;
+  if(!btn_view_exit || !btn_view_exit->IsVisible() || !btn_view_exit->GetBoundaryLine()) return false;
+
+  const double x = btn_view_exit->GetXPosition();
+  const double y = btn_view_exit->GetYPosition();
+  const double w = btn_view_exit->GetBoundaryLine()->width;
+  const double h = btn_view_exit->GetBoundaryLine()->height;
+  const double top = y - h;
+
+  if((double)screen_x < x || (double)screen_x >= (x + w)) return false;
+  if((double)screen_y < top || (double)screen_y >= y) return false;
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::UI_ApplyEnlargeLayout()
+* @brief      Maximizes capture or playback preview under chrome; shows return button.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::UI_ApplyEnlargeLayout()
+{
+  if(enlarge_mode == UI_VIDEO_ENLARGE_NONE) return false;
+
+  UI_ELEMENT* livepanel = GEN_USERINTERFACE.Element_Get(NL("panel_live"), UI_ELEMENT_TYPE_FORM);
+  UI_ELEMENT* playpanel = GEN_USERINTERFACE.Element_Get(NL("panel_play"), UI_ELEMENT_TYPE_FORM);
+  UI_ELEMENT* recspanel = GEN_USERINTERFACE.Element_Get(NL("panel_recs"), UI_ELEMENT_TYPE_FORM);
+  UI_ELEMENT* footer    = GEN_USERINTERFACE.Element_Get(NL("footer_bar"), UI_ELEMENT_TYPE_FORM);
+
+  // Full band under custom chrome → layout bottom. Return button floats on top of the image.
+  const double content_x = 0.0;
+  const double content_w = (double)UI_VIDEO_LAYOUT_WIDTH;
+  const double content_top = (double)UI_VIDEO_CONTENT_TOP;
+  const double content_y = (double)UI_VIDEO_LAYOUT_HEIGHT; // EdgeBottom
+  const double content_h = content_y - content_top;
+
+  auto hide_el = [](XCHAR* name) -> void
+    {
+      UI_ELEMENT* el = GEN_USERINTERFACE.Element_Get(name, UI_ELEMENT_TYPE_UNKNOWN);
+      if(el) el->SetVisible(false);
+    };
+
+  // Hide every non-preview surface (recs block was covering the lower half of playback).
+  if(recspanel) recspanel->SetVisible(false);
+  if(footer) footer->SetVisible(false);
+  if(log_console) log_console->SetVisible(false);
+  hide_el(NL("combo_videos"));
+  hide_el(NL("recs_list"));
+  hide_el(NL("recs_title"));
+  hide_el(NL("recs_count"));
+  hide_el(NL("col_h_fecha"));
+  hide_el(NL("col_h_hora"));
+  hide_el(NL("col_h_dur"));
+  hide_el(NL("col_h_size"));
+  hide_el(NL("col_h_name"));
+  hide_el(NL("col_h_estado"));
+
+  XCHAR* live_chrome[] = {
+      NL("live_title"), NL("live_badge"), NL("live_hdr"),
+      NL("live_ov_cam"), NL("live_ov_res"), NL("live_meta"), NL("live_res"),
+      NL("combo_cameras"), NL("combo_cam_res"),
+      NL("btn_cam_fps"), NL("btn_cam_rot"),
+      NL("btn_record"), NL("btn_stoprec"), NL("btn_enlarge")
+    };
+  XCHAR* play_chrome[] = {
+      NL("play_title"), NL("play_status"), NL("play_hdr"),
+      NL("play_ov_when"), NL("play_ov_tag"),
+      NL("play_time_cur"), NL("play_progress"), NL("play_time_tot"),
+      NL("btn_prev"), NL("btn_rewind"), NL("btn_play"), NL("btn_pause"), NL("btn_stop"),
+      NL("btn_forward"), NL("btn_next"), NL("btn_fullscreen")
+    };
+  for(XDWORD c=0; c<(XDWORD)(sizeof(live_chrome)/sizeof(live_chrome[0])); c++) hide_el(live_chrome[c]);
+  for(XDWORD c=0; c<(XDWORD)(sizeof(play_chrome)/sizeof(play_chrome[0])); c++) hide_el(play_chrome[c]);
+  for(int c=0; c<UI_VIDEO_REC_ROWS; c++)
+    {
+      if(rec_rows[c]) rec_rows[c]->SetVisible(false);
+    }
+
+  auto flatten_host = [](UI_ELEMENT* panel) -> void
+    {
+      if(!panel) return;
+      panel->SetBorderWidth(0.0);
+      panel->SetRoundRect(0);
+      if(panel->GetBackgroundColor())
+        {
+          // Same as layout background — no framed “card” around the image.
+          panel->GetBackgroundColor()->SetFromString(NL("21,26,33"));
+          panel->GetBackgroundColor()->SetAlpha(255);
+          panel->SetBackgroundColorSet(true);
+        }
+    };
+
+  if(enlarge_mode == UI_VIDEO_ENLARGE_CAPTURE)
+    {
+      // Playback side must not leave a ghost plate over the live enlarge surface.
+      if(playpanel)
+        {
+          playpanel->SetVisible(false);
+          if(playpanel->GetBoundaryLine())
+            {
+              playpanel->GetBoundaryLine()->width  = 0.0;
+              playpanel->GetBoundaryLine()->height = 0.0;
+            }
+        }
+      if(preview_playback) preview_playback->SetVisible(false);
+
+      cam_slot_x = content_x;
+      cam_slot_w = content_w;
+      cam_slot_h = content_h;
+      cam_slot_y = content_y;
+
+      if(livepanel)
+        {
+          flatten_host(livepanel);
+          livepanel->SetVisible(true);
+          UI_SetElementAABB(livepanel, content_x, content_y, content_w, content_h);
+          GEN_USERINTERFACE.Element_PutToLastPositionLayout(NL("panel_live"), UI_ELEMENT_TYPE_FORM);
+        }
+      if(preview_camera)
+        {
+          preview_camera->SetVisible(true);
+          if(preview_camera->GetBackgroundColor())
+            {
+              preview_camera->GetBackgroundColor()->SetFromString(NL("21,26,33"));
+              preview_camera->GetBackgroundColor()->SetAlpha(255);
+              preview_camera->SetBackgroundColorSet(true);
+            }
+          // Full-slot plate; BlitScaled cover-fills it (no side letterbox).
+          Preview_RestoreSlot(preview_camera, cam_slot_x, cam_slot_y, cam_slot_w, cam_slot_h);
+        }
+    }
+   else if(enlarge_mode == UI_VIDEO_ENLARGE_PLAYBACK)
+    {
+      // panel_live at authored AABB paints a dark block over the left of the enlarge surface.
+      if(livepanel)
+        {
+          livepanel->SetVisible(false);
+          if(livepanel->GetBoundaryLine())
+            {
+              livepanel->GetBoundaryLine()->width  = 0.0;
+              livepanel->GetBoundaryLine()->height = 0.0;
+            }
+        }
+      if(preview_camera) preview_camera->SetVisible(false);
+
+      play_slot_x = content_x;
+      play_slot_w = content_w;
+      play_slot_h = content_h;
+      play_slot_y = content_y;
+
+      if(playpanel)
+        {
+          flatten_host(playpanel);
+          playpanel->SetVisible(true);
+          UI_SetElementAABB(playpanel, content_x, content_y, content_w, content_h);
+          GEN_USERINTERFACE.Element_PutToLastPositionLayout(NL("panel_play"), UI_ELEMENT_TYPE_FORM);
+        }
+      if(preview_playback)
+        {
+          preview_playback->SetVisible(true);
+          preview_playback->SetFitMode(UI_ELEMENT_VIDEO_FIT_COVER);
+          // Hidden clips cover overflow; authored "visible" can leave a 1px fringe under the frame.
+          UI_PROPERTY_SCROLLEABLE* play_sc = dynamic_cast<UI_PROPERTY_SCROLLEABLE*>(preview_playback);
+          if(play_sc) play_sc->Scroll_SetOverflow(UI_PROPERTY_SCROLLEABLE_TYPE_ALL, UI_OVERFLOW_HIDDEN);
+          if(preview_playback->GetBackgroundColor())
+            {
+              preview_playback->GetBackgroundColor()->SetFromString(NL("21,26,33"));
+              preview_playback->GetBackgroundColor()->SetAlpha(255);
+              preview_playback->SetBackgroundColorSet(true);
+            }
+          Preview_RestoreSlot(preview_playback, play_slot_x, play_slot_y, play_slot_w, play_slot_h);
+          GEN_USERINTERFACE.Element_PutToLastPositionLayout(NL("play_preview"), UI_ELEMENT_TYPE_VIDEO);
+        }
+    }
+
+  if(btn_view_exit)
+    {
+      // Top-right overlay; square face, icon geometrically centered (no optical nudge that clips).
+      const double exit_w = 40.0;
+      const double exit_h = 40.0;
+      const double exit_x = (double)UI_VIDEO_LAYOUT_WIDTH - 16.0 - exit_w;
+      const double exit_y = (double)UI_VIDEO_CONTENT_TOP + 16.0 + exit_h; // EdgeBottom
+      btn_view_exit->SetBorderWidth(1.0);
+      btn_view_exit->SetRoundRect(4);
+      UI_SetElementAABB(btn_view_exit, exit_x, exit_y, exit_w, exit_h);
+      UI_ELEMENT* ic = GEN_USERINTERFACE.Element_Get(NL("ic_view_exit"), UI_ELEMENT_TYPE_ANIMATION);
+      if(ic) ic->SetVisible(false); // DrawFrame blits return_back.png centered on the face.
+      btn_view_exit->SetVisible(true);
+      GEN_USERINTERFACE.Element_PutToLastPositionLayout(NL("btn_view_exit"), UI_ELEMENT_TYPE_BUTTON);
+      GEN_USERINTERFACE.Elements_SetToRedraw(btn_view_exit, true);
+    }
+
+  if(livepanel) GEN_USERINTERFACE.Elements_SetToRedraw(livepanel, true);
+  if(playpanel) GEN_USERINTERFACE.Elements_SetToRedraw(playpanel, true);
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::UI_RestoreNormalLayout()
+* @brief      Restores the dual-panel Camera Monitor layout after enlarge mode.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::UI_RestoreNormalLayout()
+{
+  UI_ELEMENT* livepanel = GEN_USERINTERFACE.Element_Get(NL("panel_live"), UI_ELEMENT_TYPE_FORM);
+  UI_ELEMENT* playpanel = GEN_USERINTERFACE.Element_Get(NL("panel_play"), UI_ELEMENT_TYPE_FORM);
+  UI_ELEMENT* recspanel = GEN_USERINTERFACE.Element_Get(NL("panel_recs"), UI_ELEMENT_TYPE_FORM);
+  UI_ELEMENT* footer    = GEN_USERINTERFACE.Element_Get(NL("footer_bar"), UI_ELEMENT_TYPE_FORM);
+
+  auto restore_host = [](UI_ELEMENT* panel, double border, XDWORD round) -> void
+    {
+      if(!panel) return;
+      panel->SetBorderWidth(border);
+      panel->SetRoundRect(round);
+      if(panel->GetBackgroundColor())
+        {
+          panel->GetBackgroundColor()->SetFromString(NL("color_panel"));
+          panel->GetBackgroundColor()->SetAlpha(255);
+          panel->SetBackgroundColorSet(true);
+        }
+    };
+
+  if(livepanel && panel_live_w > 0.0)
+    {
+      restore_host(livepanel, panel_live_border, panel_live_round);
+      UI_SetElementAABB(livepanel, panel_live_x, panel_live_y, panel_live_w, panel_live_h);
+      livepanel->SetVisible(true);
+    }
+  if(playpanel && panel_play_w > 0.0)
+    {
+      restore_host(playpanel, panel_play_border, panel_play_round);
+      UI_SetElementAABB(playpanel, panel_play_x, panel_play_y, panel_play_w, panel_play_h);
+      playpanel->SetVisible(true);
+    }
+  if(recspanel) recspanel->SetVisible(true);
+  if(footer) footer->SetVisible(true);
+
+  if(preview_playback)
+    {
+      preview_playback->SetFitMode(UI_ELEMENT_VIDEO_FIT_CONTAIN);
+      // Restore authored overflow=visible (enlarge forces hidden to kill the bottom fringe).
+      UI_PROPERTY_SCROLLEABLE* play_sc = dynamic_cast<UI_PROPERTY_SCROLLEABLE*>(preview_playback);
+      if(play_sc) play_sc->Scroll_SetOverflow(UI_PROPERTY_SCROLLEABLE_TYPE_ALL, UI_OVERFLOW_VISIBLE);
+      if(preview_playback->GetBackgroundColor())
+        {
+          preview_playback->GetBackgroundColor()->SetFromString(NL("color_preview"));
+          preview_playback->GetBackgroundColor()->SetAlpha(255);
+          preview_playback->SetBackgroundColorSet(true);
+        }
+    }
+
+  XCHAR* show_again[] = {
+      NL("live_title"), NL("live_badge"), NL("live_hdr"),
+      NL("combo_cameras"), NL("combo_cam_res"),
+      NL("btn_cam_fps"), NL("btn_cam_rot"),
+      NL("btn_record"), NL("btn_enlarge"),
+      NL("play_title"), NL("play_status"), NL("play_hdr"),
+      NL("play_time_cur"), NL("play_progress"), NL("play_time_tot"),
+      NL("btn_prev"), NL("btn_rewind"), NL("btn_play"), NL("btn_stop"),
+      NL("btn_forward"), NL("btn_next"), NL("btn_fullscreen"),
+      NL("recs_title"), NL("recs_count"), NL("recs_list"),
+      NL("col_h_fecha"), NL("col_h_hora"), NL("col_h_dur"),
+      NL("col_h_size"), NL("col_h_name"), NL("col_h_estado")
+    };
+  for(XDWORD c=0; c<(XDWORD)(sizeof(show_again)/sizeof(show_again[0])); c++)
+    {
+      UI_ELEMENT* el = GEN_USERINTERFACE.Element_Get(show_again[c], UI_ELEMENT_TYPE_UNKNOWN);
+      if(el) el->SetVisible(true);
+    }
+
+  cam_slot_x = cam_slot_normal_x; cam_slot_y = cam_slot_normal_y;
+  cam_slot_w = cam_slot_normal_w; cam_slot_h = cam_slot_normal_h;
+  play_slot_x = play_slot_normal_x; play_slot_y = play_slot_normal_y;
+  play_slot_w = play_slot_normal_w; play_slot_h = play_slot_normal_h;
+
+  if(preview_camera && cam_slot_w > 0.0)
+    {
+      preview_camera->SetVisible(true);
+      Preview_RestoreSlot(preview_camera, cam_slot_x, cam_slot_y, cam_slot_w, cam_slot_h);
+    }
+  if(preview_playback && play_slot_w > 0.0)
+    {
+      preview_playback->SetVisible(true);
+      Preview_RestoreSlot(preview_playback, play_slot_x, play_slot_y, play_slot_w, play_slot_h);
+    }
+
+  if(btn_view_exit) btn_view_exit->SetVisible(false);
+
+  // App message console: force visible + re-apply collapsed geometry / draw order.
+  // Enlarge hid it; PutToLast(btn_view_exit) can leave it under a stale rebuild plate.
+  if(log_console)
+    {
+      log_console->SetVisible(true);
+      if(console_foot_y <= 0.0) console_foot_y = log_console->GetYPosition();
+      UI_ConsoleApplyGeometry();
+      GEN_USERINTERFACE.Element_PutToLastPositionLayout(NL("footer_bar"), UI_ELEMENT_TYPE_FORM);
+      GEN_USERINTERFACE.Element_PutToLastPositionLayout(NL("log_console"), UI_ELEMENT_TYPE_CONSOLE);
+      log_console->SetMustReDraw(true);
+      GEN_USERINTERFACE.Elements_SetToRedraw(log_console, true);
+      console_gap_cleanup_frames = 8;
+    }
+
+  UI_AlignHeaderStatuses();
+  UI_UpdateTransportChrome();
+  Camera_UpdateCaptureChrome();
+  UI_UpdatePreviewOverlays();
+  UI_UpdateStatus();
+  if(livepanel) GEN_USERINTERFACE.Elements_SetToRedraw(livepanel, true);
+  if(playpanel) GEN_USERINTERFACE.Elements_SetToRedraw(playpanel, true);
+  if(recspanel) GEN_USERINTERFACE.Elements_SetToRedraw(recspanel, true);
+  if(footer) GEN_USERINTERFACE.Elements_SetToRedraw(footer, true);
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
 * @fn         bool UI_VIDEO::Preview_CaptureSlots()
 * @brief      Remembers authored preview AABBs as max fit slots (EdgeBottom y).
 * @ingroup    EXAMPLES
@@ -2556,35 +3001,105 @@ bool UI_VIDEO::BlitScaled(GRP2DCANVAS* canvas, UI_ELEMENT* target, GRPBITMAP* so
       slot_h = box->height;
     }
 
-  Preview_FitElementToSource(target, slot_x, slot_y, slot_w, slot_h, source->GetWidth(), source->GetHeight());
+  const int src_w = (int)source->GetWidth();
+  const int src_h = (int)source->GetHeight();
+  if(src_w < 1 || src_h < 1) return false;
 
-  UI_BOUNDARYLINE* box = target->GetBoundaryLine();
-  if(!box) return false;
-  int dw = (int)box->width;
-  int dh = (int)box->height;
-  if(dw < 1 || dh < 1) return false;
+  // Enlarge capture: cover-fill the slot (crop overflow). Dual-panel keeps contain letterbox.
+  const bool cover = (enlarge_mode == UI_VIDEO_ENLARGE_CAPTURE && target == preview_camera);
+  int box_w = 0;
+  int box_h = 0;
+  if(cover)
+    {
+      Preview_RestoreSlot(target, slot_x, slot_y, slot_w, slot_h);
+      box_w = (int)(slot_w + 0.5);
+      box_h = (int)(slot_h + 0.5);
+    }
+   else
+    {
+      Preview_FitElementToSource(target, slot_x, slot_y, slot_w, slot_h, src_w, src_h);
+      UI_BOUNDARYLINE* box = target->GetBoundaryLine();
+      if(!box) return false;
+      box_w = (int)box->width;
+      box_h = (int)box->height;
+    }
+  if(box_w < 1 || box_h < 1) return false;
+
+  float sx = (float)box_w / (float)src_w;
+  float sy = (float)box_h / (float)src_h;
+  float s  = cover ? ((sx > sy) ? sx : sy) : ((sx < sy) ? sx : sy);
+  int   dw = (int)((float)src_w * s + 0.5f);
+  int   dh = (int)((float)src_h * s + 0.5f);
+  if(dw < 1) dw = 1;
+  if(dh < 1) dh = 1;
+  if(cover)
+    {
+      if(dw < box_w) dw = box_w;
+      if(dh < box_h) dh = box_h;
+    }
+   else
+    {
+      if(dw > box_w) dw = box_w;
+      if(dh > box_h) dh = box_h;
+      if(dw >= box_w - 2) dw = box_w;
+      if(dh >= box_h - 2) dh = box_h;
+    }
 
   if(scaledcache) GRPFACTORY::GetInstance().DeleteBitmap(scaledcache);
-  scaledcache = GRPFACTORY::GetInstance().CreateBitmap(source->GetWidth(), source->GetHeight(), source->GetMode());
+  scaledcache = GRPFACTORY::GetInstance().CreateBitmap(src_w, src_h, source->GetMode());
   if(!scaledcache) return false;
-
   if(!scaledcache->CopyFrom(source)) return false;
   if(!scaledcache->Scale(dw, dh)) return false;
 
-  // Element AABB is already the fitted video size — blit edge-to-edge on integer pixels.
-  int ix = (int)floor(target->GetXPosition() + 0.5);
-  int iy = (int)floor(target->GetYPosition() + 0.5) - dh;
-  double x = (double)ix;
-  double y = (double)iy;
-  canvas->PutBitmapNoAlpha(x, y, scaledcache);
+  // Cover: center-crop to the slot. Base GRPBITMAP::Crop is a stub — use GetSubBitmap
+  // (implemented on the pixel-format buffer) then blit an exact box_w x box_h plate.
+  // Direct canvas blit ignores element overflow:hidden, so oversized blit left letterbox
+  // artifacts when the plate was still contain-sized from a prior frame.
+  if(cover && (dw != box_w || dh != box_h))
+    {
+      const int crop_x = (dw - box_w) / 2;
+      const int crop_y = (dh - box_h) / 2;
+      GRPRECTINT crop(crop_x, crop_y, crop_x + box_w, crop_y + box_h);
+      GRPBITMAP* sub = scaledcache->GetSubBitmap(crop);
+      if(sub)
+        {
+          GRPFACTORY::GetInstance().DeleteBitmap(scaledcache);
+          scaledcache = sub;
+          dw = box_w;
+          dh = box_h;
+        }
+    }
+
+  const int plate_x = (int)floor(target->GetXPosition() + 0.5);
+  const int plate_y = (int)floor(target->GetYPosition() + 0.5);
+  const int ix = plate_x;
+  const int iy = plate_y - ((cover) ? box_h : dh);
+
+  XRECT clip_saved;
+  canvas->GetClipBox(clip_saved);
+  if(cover)
+    {
+      const double clip_top = (double)(plate_y - box_h);
+      canvas->SetClipBox((double)plate_x, (double)plate_y, (double)(plate_x + box_w), clip_top);
+    }
+
+  canvas->PutBitmapNoAlpha((double)ix, (double)iy, scaledcache);
+
+  if(cover) canvas->SetClipBox(clip_saved);
 
   if(target == preview_camera)
     {
-      cam_img_x = x; cam_img_y = y; cam_img_w = (double)dw; cam_img_h = (double)dh;
+      cam_img_x = (double)plate_x;
+      cam_img_y = (double)(plate_y - box_h);
+      cam_img_w = (double)box_w;
+      cam_img_h = (double)box_h;
     }
    else if(target == preview_playback)
     {
-      play_img_x = x; play_img_y = y; play_img_w = (double)dw; play_img_h = (double)dh;
+      play_img_x = (double)plate_x;
+      play_img_y = (double)(plate_y - box_h);
+      play_img_w = (double)box_w;
+      play_img_h = (double)box_h;
     }
 
   return true;
@@ -2620,45 +3135,99 @@ bool UI_VIDEO::DrawFrame()
 
   // Upward combo menus sit over cam_preview. Hide that opaque plate BEFORE Update
   // paints, otherwise the menu is drawn under the black preview AABB.
+  // Never force-show the camera plate while playback owns enlarge mode.
   {
     const bool capture_menu_open = (combo_cameras && combo_cameras->IsMenuVisible()) ||
                                    (combo_cam_res && combo_cam_res->IsMenuVisible());
-    if(preview_camera)
+    if(preview_camera && enlarge_mode != UI_VIDEO_ENLARGE_PLAYBACK)
       {
         if(capture_menu_open && preview_camera->IsVisible())
           {
             preview_camera->SetVisible(false);
           }
-         else if(!capture_menu_open && !preview_camera->IsVisible())
+         else if(!capture_menu_open && !preview_camera->IsVisible() && enlarge_mode != UI_VIDEO_ENLARGE_CAPTURE)
+          {
+            // In capture-enlarge the plate stays visible; only restore when menus close in normal mode.
+            preview_camera->SetVisible(true);
+          }
+         else if(!capture_menu_open && enlarge_mode == UI_VIDEO_ENLARGE_CAPTURE && !preview_camera->IsVisible())
           {
             preview_camera->SetVisible(true);
           }
       }
+     else if(preview_camera && enlarge_mode == UI_VIDEO_ENLARGE_PLAYBACK && preview_camera->IsVisible())
+      {
+        preview_camera->SetVisible(false);
+      }
   }
 
-  // Size the black preview plates to the fitted video BEFORE Update paints them.
-  #ifdef DIO_CAMERA_ACTIVE
-  if(camera && camera->IsActive() && camerawidth > 0 && cameraheight > 0 && preview_camera && preview_camera->IsVisible())
+  // Enlarge: keep the inactive dual-panel host collapsed so it cannot paint a ghost plate.
+  if(enlarge_mode == UI_VIDEO_ENLARGE_PLAYBACK)
     {
-      Preview_FitElementToSource(preview_camera, cam_slot_x, cam_slot_y, cam_slot_w, cam_slot_h,
-                                 (int)camerawidth, (int)cameraheight);
+      UI_ELEMENT* livepanel = GEN_USERINTERFACE.Element_Get(NL("panel_live"), UI_ELEMENT_TYPE_FORM);
+      if(livepanel)
+        {
+          livepanel->SetVisible(false);
+          if(livepanel->GetBoundaryLine())
+            {
+              livepanel->GetBoundaryLine()->width  = 0.0;
+              livepanel->GetBoundaryLine()->height = 0.0;
+            }
+        }
+      if(preview_camera) preview_camera->SetVisible(false);
     }
-   else if(preview_camera && cam_slot_w > 0.0)
+   else if(enlarge_mode == UI_VIDEO_ENLARGE_CAPTURE)
     {
-      Preview_RestoreSlot(preview_camera, cam_slot_x, cam_slot_y, cam_slot_w, cam_slot_h);
-      cam_img_x = cam_img_y = cam_img_w = cam_img_h = 0.0;
+      UI_ELEMENT* playpanel = GEN_USERINTERFACE.Element_Get(NL("panel_play"), UI_ELEMENT_TYPE_FORM);
+      if(playpanel)
+        {
+          playpanel->SetVisible(false);
+          if(playpanel->GetBoundaryLine())
+            {
+              playpanel->GetBoundaryLine()->width  = 0.0;
+              playpanel->GetBoundaryLine()->height = 0.0;
+            }
+        }
+      if(preview_playback) preview_playback->SetVisible(false);
+    }
+
+  // Size the black preview plates BEFORE Update paints them.
+  #ifdef DIO_CAMERA_ACTIVE
+  if(preview_camera && cam_slot_w > 0.0 && preview_camera->IsVisible())
+    {
+      if(enlarge_mode == UI_VIDEO_ENLARGE_CAPTURE)
+        {
+          Preview_RestoreSlot(preview_camera, cam_slot_x, cam_slot_y, cam_slot_w, cam_slot_h);
+        }
+       else if(camera && camera->IsActive() && camerawidth > 0 && cameraheight > 0)
+        {
+          Preview_FitElementToSource(preview_camera, cam_slot_x, cam_slot_y, cam_slot_w, cam_slot_h,
+                                     (int)camerawidth, (int)cameraheight);
+        }
+       else
+        {
+          Preview_RestoreSlot(preview_camera, cam_slot_x, cam_slot_y, cam_slot_w, cam_slot_h);
+          cam_img_x = cam_img_y = cam_img_w = cam_img_h = 0.0;
+        }
     }
   #endif
-  if(preview_playback && preview_playback->IsOpen() && preview_playback->GetFrameBitmap())
+  if(preview_playback && play_slot_w > 0.0)
     {
-      GRPBITMAP* fb = preview_playback->GetFrameBitmap();
-      Preview_FitElementToSource(preview_playback, play_slot_x, play_slot_y, play_slot_w, play_slot_h,
-                                 fb->GetWidth(), fb->GetHeight());
-    }
-   else if(preview_playback && play_slot_w > 0.0)
-    {
-      Preview_RestoreSlot(preview_playback, play_slot_x, play_slot_y, play_slot_w, play_slot_h);
-      play_img_x = play_img_y = play_img_w = play_img_h = 0.0;
+      if(enlarge_mode == UI_VIDEO_ENLARGE_PLAYBACK)
+        {
+          Preview_RestoreSlot(preview_playback, play_slot_x, play_slot_y, play_slot_w, play_slot_h);
+        }
+       else if(preview_playback->IsOpen() && preview_playback->GetFrameBitmap())
+        {
+          GRPBITMAP* fb = preview_playback->GetFrameBitmap();
+          Preview_FitElementToSource(preview_playback, play_slot_x, play_slot_y, play_slot_w, play_slot_h,
+                                     fb->GetWidth(), fb->GetHeight());
+        }
+       else
+        {
+          Preview_RestoreSlot(preview_playback, play_slot_x, play_slot_y, play_slot_w, play_slot_h);
+          play_img_x = play_img_y = play_img_w = play_img_h = 0.0;
+        }
     }
 
   // Same compose path as UI_System: restore rebuild areas, then paint dirty UI.
@@ -2669,8 +3238,9 @@ bool UI_VIDEO::DrawFrame()
   GEN_USERINTERFACE.Update();
 
   // List selection overpaint runs after Update and would stamp ink ON TOP of an expanded
-  // console (looked "transparent"). Skip while the console owns the foot of the screen.
-  if(!console_expanded)
+  // console (looked "transparent"). Skip while the console owns the foot of the screen
+  // or while enlarge mode hides the recordings column.
+  if(!console_expanded && enlarge_mode == UI_VIDEO_ENLARGE_NONE)
     {
       UI_PaintRecordingsRowBackgrounds(canvas);
       {
@@ -2796,21 +3366,100 @@ bool UI_VIDEO::DrawFrame()
     }
    else
     {
-      if(preview_camera && !preview_camera->IsVisible())
+      // Never resurrect the camera plate while playback owns the enlarge surface.
+      if(preview_camera && !preview_camera->IsVisible() && enlarge_mode != UI_VIDEO_ENLARGE_PLAYBACK)
         {
           preview_camera->SetVisible(true);
           GEN_USERINTERFACE.Elements_SetToRedraw(preview_camera, true);
         }
-      Camera_UpdatePreview(canvas);
-      UI_DrawPreviewOverlays();
-      if(preview_camera) GEN_USERINTERFACE.Elements_SetToRedraw(preview_camera, true);
+      if(enlarge_mode != UI_VIDEO_ENLARGE_PLAYBACK)
+        {
+          Camera_UpdatePreview(canvas);
+          if(preview_camera) GEN_USERINTERFACE.Elements_SetToRedraw(preview_camera, true);
+        }
       if(camera_menu_cleanup_frames > 0) camera_menu_cleanup_frames--;
     }
-  Videos_UpdatePlayback(canvas);
+  if(enlarge_mode != UI_VIDEO_ENLARGE_CAPTURE)
+    {
+      Videos_UpdatePlayback(canvas);
+    }
+
+  // Playback enlarge: re-paint the video plate after Update so no collapsed host/rebuild
+  // ghost (panel_live AABB) can sit on top of the frame.
+  if(enlarge_mode == UI_VIDEO_ENLARGE_PLAYBACK && preview_playback && preview_playback->IsVisible())
+    {
+      preview_playback->SetMustReDraw(true);
+      GEN_USERINTERFACE.Elements_SetToRedraw(preview_playback, true);
+      UI_LAYOUT* layout = GEN_USERINTERFACE.Layouts_Get(NL("video"));
+      UI_SKIN*   skin   = layout ? layout->GetSkin() : NULL;
+      if(skin) skin->Draw(preview_playback);
+    }
+
+  // Meta pills only in the dual-panel layout (enlarge: chrome + image + return only).
+  if(enlarge_mode == UI_VIDEO_ENLARGE_NONE)
+    {
+      UI_DrawPreviewOverlays();
+    }
+
+  // Keep the return button above the maximized blit every frame.
+  if(enlarge_mode != UI_VIDEO_ENLARGE_NONE && btn_view_exit && btn_view_exit->IsVisible() && btn_view_exit->GetBoundaryLine())
+    {
+      // Hide the XML animation child — CalculePosition/Draw_Animation often clips or
+      // misplaces it. Paint the button face, then blit a cached 24x24 glyph centered.
+      UI_ELEMENT* ic = GEN_USERINTERFACE.Element_Get(NL("ic_view_exit"), UI_ELEMENT_TYPE_ANIMATION);
+      if(ic) ic->SetVisible(false);
+
+      btn_view_exit->SetMustReDraw(true);
+      GEN_USERINTERFACE.Elements_SetToRedraw(btn_view_exit, true);
+      UI_LAYOUT* layout = GEN_USERINTERFACE.Layouts_Get(NL("video"));
+      UI_SKIN*   skin   = layout ? layout->GetSkin() : NULL;
+      if(skin) skin->Draw(btn_view_exit);
+
+      const double exit_x = btn_view_exit->GetXPosition();
+      const double exit_y = btn_view_exit->GetYPosition();
+      const double exit_w = btn_view_exit->GetBoundaryLine()->width;
+      const double exit_h = btn_view_exit->GetBoundaryLine()->height;
+      const double iw = 24.0;
+      const double ih = 24.0;
+      GRPPROPERTYMODE mode = canvas->GetMode();
+      if(mode == GRPPROPERTYMODE_XX_UNKNOWN) mode = GRPPROPERTYMODE_32_RGBA_8888;
+      // Versioned cache key — forces reload when the PNG asset is replaced.
+      UI_ANIMATION* glyph = GEN_USERINTERFACE.GetOrAddAnimationCache(UI_SKIN_DRAWMODE_CANVAS, mode, NL("ui_video_return_back_v3"),
+                                                                     NL("icons/return_back.png"), canvas, iw, ih);
+      if(glyph && glyph->GetBitmap())
+        {
+          GRPBITMAP* bm = glyph->GetBitmap();
+          // Integer pixel align; same top-left origin as UI_SKINCANVAS::Draw_Image.
+          const double gx = floor(exit_x + (exit_w - (double)bm->GetWidth())  * 0.5 + 0.5);
+          const double gy = floor(exit_y - (exit_h + (double)bm->GetHeight()) * 0.5 + 0.5);
+          // Face Draw may leave a tight clip — open to the button plate so the glyph is complete.
+          XRECT clip_saved;
+          canvas->GetClipBox(clip_saved);
+          canvas->SetClipBox(exit_x, exit_y, exit_x + exit_w, exit_y - exit_h);
+          for(XDWORD yb = 0; yb < bm->GetHeight(); yb++)
+            {
+              for(XDWORD xb = 0; xb < bm->GetWidth(); xb++)
+                {
+                  GRP2DCOLOR* raw = bm->GetPixel((int)xb, (int)yb);
+                  if(!raw) continue;
+                  GRP2DCOLOR_RGBA8* px = (GRP2DCOLOR_RGBA8*)raw;
+                  if(!px->a) continue;
+                  if((px->a >= 250) && (px->r < 18) && (px->g < 18) && (px->b < 18)) continue;
+                  GRP2DCOLOR_RGBA8 c(px->r, px->g, px->b, px->a);
+                  canvas->PutBlendPixel(gx + (double)xb, gy + (double)yb, &c, 255.0);
+                }
+            }
+          canvas->SetClipBox(clip_saved);
+        }
+    }
 
   #ifdef DEBUG_ACTIVE
   // Bottom-right, same contract as XTraceMonitor (auto X + baseline near foot).
-  canvas->DrawFramerate(screen, GRP2DCANVASTYPE_DRAWFRAMERATE_ADJUSTSCREEN, (double)(screen->GetHeight() - 7));
+  // Hide while enlarged — only chrome + image + return should remain.
+  if(enlarge_mode == UI_VIDEO_ENLARGE_NONE)
+    {
+      canvas->DrawFramerate(screen, GRP2DCANVASTYPE_DRAWFRAMERATE_ADJUSTSCREEN, (double)(screen->GetHeight() - 7));
+    }
   #endif
 
   return true;
@@ -5014,6 +5663,30 @@ bool UI_VIDEO::UserInterface_ElementSelected(UI_ELEMENT* element)
         }
     }
 
+  // Resolve button name even when the click lands on a child icon/text.
+  XSTRING* ename = element->GetName();
+  {
+    UI_ELEMENT* walk = element;
+    while(walk)
+      {
+        XSTRING* n = walk->GetName();
+        if(n && (!n->Compare(NL("btn_view_exit"), true) ||
+                 !n->Compare(NL("btn_enlarge"), true) ||
+                 !n->Compare(NL("btn_fullscreen"), true)))
+          {
+            ename = n;
+            break;
+          }
+        walk = walk->GetFather();
+      }
+  }
+
+  // Enlarged preview: only chrome + return button remain interactive.
+  if(enlarge_mode != UI_VIDEO_ENLARGE_NONE && chromerole == UI_ELEMENT_CHROMEROLE_NONE)
+    {
+      if(!ename || ename->Compare(NL("btn_view_exit"), true)) return true;
+    }
+
   // Expanded message console is app-modal: ignore all non-chrome selections.
   if(console_expanded && (chromerole == UI_ELEMENT_CHROMEROLE_NONE))
     {
@@ -5049,9 +5722,7 @@ bool UI_VIDEO::UserInterface_ElementSelected(UI_ELEMENT* element)
       default                             : break;
     }
 
-  if(!element->GetName()) return true;
-
-  XSTRING* ename = element->GetName();
+  if(!ename) return true;
 
   if(!ename->Compare(NL("btn_record"), true))
     {
@@ -5099,9 +5770,17 @@ bool UI_VIDEO::UserInterface_ElementSelected(UI_ELEMENT* element)
     {
       Camera_CycleOrientation();
     }
-  else if(!ename->Compare(NL("btn_enlarge"), true) || !ename->Compare(NL("btn_fullscreen"), true))
+  else if(!ename->Compare(NL("btn_enlarge"), true))
     {
-      if(GetMainScreen()) GetMainScreen()->Maximize(true);
+      UI_SetEnlargeMode(UI_VIDEO_ENLARGE_CAPTURE);
+    }
+  else if(!ename->Compare(NL("btn_fullscreen"), true))
+    {
+      UI_SetEnlargeMode(UI_VIDEO_ENLARGE_PLAYBACK);
+    }
+  else if(!ename->Compare(NL("btn_view_exit"), true))
+    {
+      UI_SetEnlargeMode(UI_VIDEO_ENLARGE_NONE);
     }
   else if(ename->Find(NL("rec_"), true) == 0 && ename->Find(NL("recs_"), true) != 0)
     {
@@ -5280,6 +5959,14 @@ void UI_VIDEO::Clean()
   console_expanded             = false;
   console_foot_y               = 0.0;
   console_gap_cleanup_frames   = 0;
+  btn_view_exit                = NULL;
+  enlarge_mode                 = UI_VIDEO_ENLARGE_NONE;
+  panel_live_x = panel_live_y = panel_live_w = panel_live_h = 0.0;
+  panel_play_x = panel_play_y = panel_play_w = panel_play_h = 0.0;
+  panel_live_border = panel_play_border = 0.0;
+  panel_live_round = panel_play_round = 0;
+  cam_slot_normal_x = cam_slot_normal_y = cam_slot_normal_w = cam_slot_normal_h = 0.0;
+  play_slot_normal_x = play_slot_normal_y = play_slot_normal_w = play_slot_normal_h = 0.0;
 
   for(int c=0; c<UI_VIDEO_REC_ROWS; c++)
     {

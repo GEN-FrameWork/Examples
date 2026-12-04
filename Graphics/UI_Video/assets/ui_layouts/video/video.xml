@@ -69,14 +69,15 @@
       <element name="live_meta" type="text" xpos="0" ypos="0" width="1" height="1" visible="false" sizefont="11" color="color_muted"></element>
       <element name="live_res" type="text" xpos="0" ypos="0" width="1" height="1" visible="false" sizefont="10" color="color_muted">-- x --</element>
 
+      <!-- menudirection=up: open into the live preview above (avoids ghost rows under the bar). -->
       <element name="combo_cameras" type="combo" xpos="16" ypos="8" width="185" height="32"
-               sizefont="10" maxsizetext="128" editable="false"
+               sizefont="10" maxsizetext="128" editable="false" menudirection="up"
                selectablestatus="active" roundrect="4" border-width="1" border-color="color_border"
                bckgrdcolor="color_panel_hi" color="color_ink">(cameras)</element>
 
       <!-- editable=false like combo_cameras; with ≤1 mode the chevron strip is hidden (CanOpenMenu). -->
       <element name="combo_cam_res" type="combo" xpos="209" ypos="8" width="128" height="32"
-               sizefont="10" maxsizetext="64" editable="false"
+               sizefont="10" maxsizetext="64" editable="false" menudirection="up"
                selectablestatus="active" roundrect="4" border-width="1" border-color="color_border"
                bckgrdcolor="color_panel_hi" color="color_ink">640x480 SD</element>
 
@@ -533,6 +534,13 @@
              sizefont="10" maxsizetext="64" visible="false"
              selectablestatus="deactive" roundrect="0" border-width="0"
              bckgrdcolor="color_bg" color="color_bg"></element>
+
+    <!-- Enlarge-mode exit: top-right overlay on image (hidden until enlarge). Glyph blitted in DrawFrame. -->
+    <element name="btn_view_exit" type="button" xpos="1344" ypos="110" width="40" height="40"
+             selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
+             bckgrdcolor="color_btn" color="color_ink" border-width="1" border-color="color_border"
+             visible="false">
+    </element>
 
     <!-- ===== FOOTER: brand + app message console (8px from recs / window bottom) ===== -->
     <!-- ypos 878 = layout 886 − 8px margin; height 66 = 4 lines with equal pad_y top/bottom. -->
