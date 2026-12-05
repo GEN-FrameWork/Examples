@@ -21,6 +21,7 @@ project(ui_video)
 option(DEBUG_FEATURE                                            "Debug mode"                                              ON )
 option(XTRACE_FEATURE                                           "XTrace"                                                  ON )
 option(XTHREADCOLLECTED_FEATURE                                 "Thread Collected"                                        ON )
+#option(XMEMORY_CONTROL_FEATURE                                  "XMemory Control"                                         ON )
 
 option(GRP_DIRECTBUFFER_FEATURE                                 "Graphics: force direct buffer (no ANGLE/GLES)"            OFF )
 
@@ -40,6 +41,7 @@ option(APPFLOW_CFG_LOG_FEATURE                                  "Application Flo
 
 option(DIO_FEATURE                                              "Data Input/Output"                                       ON )
 option(DIO_CAMERA_FEATURE                                       "Data Input/Output Camera"                                ON )
+option(DIO_MIC_FEATURE                                          "Data Input/Output Mic (capture)"                         ON )
 
 option(GRP_FEATURE                                              "Graphics"                                                ON )
 option(GRP_SCREEN_CUSTOMCHROMES_FEATURE                         "Graphics Screen Custom Chromes"                          ON )
@@ -52,6 +54,10 @@ option(GRP_VIDEO_FILE_MP4_FEATURE                               "Graphics Video 
 option(GRP_2D_FEATURE                                           "Graphics 2D"                                             ON )
 
 option(INP_FEATURE                                              "Inputs"                                                  ON )
+
+option(SND_FEATURE                                              "Sound"                                                   ON )
+option(SND_FILE_WAV_FEATURE                                     "Sound WAV file"                                          ON )
+option(SND_FILE_OGG_FEATURE                                     "Sound OGG file"                                          ON )
 
 option(XCLIPBOARD_FEATURE                                       "Clipboard functions (portable text)"                     ON )
 
@@ -106,6 +112,56 @@ endif()
 # End Proyect
 
 include("${GEN_DIRECTORY}/Common/CMake/GEN_End.cmake")
+
+
+# --------------------------------------------------------------------
+# Assets: always use Examples/Graphics/UI_Video/assets (not a copy under Build/).
+# AdjustRootPathDefault picks the deepest existing "assets" under the exe path;
+# a real Build/.../assets directory would win and split recordings/ini from the
+# project tree. Replace it with a directory junction/symlink to the project assets.
+
+set(UI_VIDEO_PROJECT_ASSETS "${CMAKE_CURRENT_SOURCE_DIR}/../assets")
+set(UI_VIDEO_BUILD_ASSETS   "${CMAKE_BINARY_DIR}/assets")
+
+if(EXISTS "${UI_VIDEO_PROJECT_ASSETS}")
+  if(COMPILE_FOR_WINDOWS)
+    # PowerShell junction: replace a real Build/assets tree with a link to the project assets.
+    # Avoid '|' in -Command (cmd.exe splits pipes even under cmake VERBATIM).
+    get_filename_component(_UI_VIDEO_ASSETS_PROJ_ABS "${UI_VIDEO_PROJECT_ASSETS}" ABSOLUTE)
+    file(TO_NATIVE_PATH "${_UI_VIDEO_ASSETS_PROJ_ABS}" _UI_VIDEO_ASSETS_PROJ_NATIVE)
+    file(TO_NATIVE_PATH "${UI_VIDEO_BUILD_ASSETS}"     _UI_VIDEO_ASSETS_BUILD_NATIVE)
+    set(_UI_VIDEO_LINK_ASSETS_PS1 "${CMAKE_CURRENT_BINARY_DIR}/ui_video_link_assets.ps1")
+    file(WRITE "${_UI_VIDEO_LINK_ASSETS_PS1}" [=[
+param([string]$Proj, [string]$Dst)
+if(Test-Path -LiteralPath $Dst) {
+  $i = Get-Item -LiteralPath $Dst -Force
+  $isLink = ($i.LinkType -eq 'Junction') -or ($i.LinkType -eq 'SymbolicLink')
+  if(-not $isLink) {
+    Remove-Item -LiteralPath $Dst -Recurse -Force
+  } elseif($i.Target -and (@($i.Target)[0] -ne $Proj)) {
+    Remove-Item -LiteralPath $Dst -Force
+  }
+}
+if(-not (Test-Path -LiteralPath $Dst)) {
+  $null = New-Item -ItemType Junction -Path $Dst -Target $Proj
+}
+$t = (Get-Item -LiteralPath $Dst).Target
+Write-Host ("assets -> " + $t)
+]=])
+    add_custom_command(TARGET ${CMAKE_PROJECT_NAME} POST_BUILD
+      COMMAND powershell -NoProfile -ExecutionPolicy Bypass -File "${_UI_VIDEO_LINK_ASSETS_PS1}" -Proj "${_UI_VIDEO_ASSETS_PROJ_NATIVE}" -Dst "${_UI_VIDEO_ASSETS_BUILD_NATIVE}"
+      COMMENT "UI_Video: junction Build/assets -> project assets"
+      VERBATIM
+    )
+  elseif(COMPILE_FOR_LINUX)
+    add_custom_command(TARGET ${CMAKE_PROJECT_NAME} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E rm -rf "${UI_VIDEO_BUILD_ASSETS}"
+      COMMAND ${CMAKE_COMMAND} -E create_symlink "${UI_VIDEO_PROJECT_ASSETS}" "${UI_VIDEO_BUILD_ASSETS}"
+      COMMENT "UI_Video: symlink Build/assets -> project assets"
+      VERBATIM
+    )
+  endif()
+endif()
 
 
 # --------------------------------------------------------------------

@@ -35,6 +35,7 @@
 #include "XString.h"
 #include "XVector.h"
 #include "XPath.h"
+#include "XBuffer.h"
 
 #include "APPFlowGraphics.h"
 
@@ -78,7 +79,7 @@ enum UI_VIDEOBUTTONS
 #define APPLICATION_SUBVERSION                    1
 #define APPLICATION_SUBVERSIONERR                 0
 
-#define APPLICATION_NAMEAPP                       NL("Camara Monitor")
+#define APPLICATION_NAMEAPP                       _L("Camara Monitor")
 #define APPLICATION_NAMEFILE                      NL("ui_video")
 
 #define APPLICATION_OWNER                         NL("EndoraSoft")
@@ -109,9 +110,9 @@ enum UI_VIDEOBUTTONS
 #define UI_VIDEO_BTN_COLOR_IDLE                   NL("32,38,48")
 #define UI_VIDEO_BTN_COLOR_HOVER                  NL("84,137,192")
 #define UI_VIDEO_BTN_COLOR_BORDER                 NL("52,62,76")
-// Grabar: dark red idle, intense red preselect.
-#define UI_VIDEO_REC_BTN_COLOR_IDLE               NL("127,29,29")
-#define UI_VIDEO_REC_BTN_COLOR_HOVER              NL("239,68,68")
+// Grabar = intense red; Detener (while recording) = pale red.
+#define UI_VIDEO_REC_BTN_COLOR_RECORD             NL("239,68,68")
+#define UI_VIDEO_REC_BTN_COLOR_STOP               NL("127,29,29")
 #define UI_VIDEO_PREVIEW_WIDTH                    656
 #define UI_VIDEO_PREVIEW_HEIGHT                   348
 // Hot-plug poll + stream stall (Windows Camera–style reconnect / disconnect).
@@ -121,6 +122,7 @@ enum UI_VIDEOBUTTONS
 // App-message console expand/collapse (single click; expanded = app-modal, chrome still live).
 #define UI_VIDEO_CONSOLE_LINES_COLLAPSED          4
 #define UI_VIDEO_CONSOLE_LINES_EXPANDED           20
+#define UI_VIDEO_CONSOLE_MAXARGS                  4
 #define UI_VIDEO_CONSOLE_PAD_Y                    6.0
 // Exact Draw_Console fit: N*(sizefont+linespacing) + 2*pad_y + 2*border → equal top/bottom pad.
 #define UI_VIDEO_CONSOLE_COLLAPSED_HEIGHT         66.0
@@ -141,6 +143,31 @@ enum UI_VIDEO_ENLARGEMODE
 };
 
 
+// App-console line: translate ID + Format args (rebuilt on language change, like XTraceMonitor OpStatus).
+struct UI_VIDEO_CONSOLE_ENTRY
+{
+  XDWORD                        id;
+  XBYTE                         colorindex;
+  XDWORD                        nargs;
+  XSTRING                       arg[UI_VIDEO_CONSOLE_MAXARGS];
+
+                            UI_VIDEO_CONSOLE_ENTRY              ()
+                              {
+                                id         = 0;
+                                colorindex = 0;
+                                nargs      = 0;
+                              }
+};
+
+
+// Playback audio source — software switch (not INI). Applied when opening a take.
+enum UI_VIDEO_PLAYAUDIO_MODE
+{
+  UI_VIDEO_PLAYAUDIO_MODE_WAV                 = 0 , // companion .wav next to the MP4 (default)
+  UI_VIDEO_PLAYAUDIO_MODE_MP4                     , // decode AAC from the MP4 (clocked to video start/seek)
+};
+
+
 /*---- CLASS ---------------------------------------------------------------------------------------------------------*/
 
 class XTIMER;
@@ -157,10 +184,40 @@ class GRPBITMAP;
 class GRP2DCANVAS;
 class GRPVIDEOFILE;
 class DIOCAMERA;
+class DIOCAMERACONFIG;
 class DIOCAMERAFRAME;
 class DIOCAMERARESOLUTION;
 class DIOCAMERAENUMDEVICES;
 class DIOCAMERADEVICE;
+class DIOMIC;
+class DIOMICCONFIG;
+
+
+// Cached per-file list/overlay labels (filled on Videos_RefreshList; dia/when refresh on language change).
+class UI_VIDEO_RECMETA
+{
+  public:
+                            UI_VIDEO_RECMETA                () { Clear(); }
+
+    void                    Clear                           ()
+                              {
+                                fecha = NL("--/--/----");
+                                dia   = NL("--");
+                                hora  = NL("--:--:--");
+                                size  = NL("--");
+                                dur   = NL("--:--");
+                                when  = NL("-- - --/--/---- - --:--:--");
+                              }
+
+    XSTRING                 fecha;
+    XSTRING                 dia;     // localized day of week (XDATETIME::GetDayOfWeekString / GEN_TL)
+    XSTRING                 hora;
+    XSTRING                 size;
+    XSTRING                 dur;
+    XSTRING                 when;    // "Lunes 05/12/2026 - 14:30:00" for play overlay
+};
+class SNDITEM;
+class XFILE;
 class UI_VIDEO_CFG;
 
 class UI_VIDEO : public APPFLOWGRAPHICS, public XFSMACHINE
@@ -192,7 +249,14 @@ class UI_VIDEO : public APPFLOWGRAPHICS, public XFSMACHINE
     bool                            UI_CacheTransportIcons                  ();
     bool                            UI_SetFooterBrandVersion                ();
     bool                            UI_InitAppConsole                       ();
-    bool                            UI_ConsoleLog                           (XBYTE colorindex, XCHAR* text);
+    bool                            UI_ConsoleLog                           (XBYTE colorindex, XDWORD translate_id);
+    bool                            UI_ConsoleLog                           (XBYTE colorindex, XDWORD translate_id, XCHAR* arg0);
+    bool                            UI_ConsoleLog                           (XBYTE colorindex, XDWORD translate_id, XCHAR* arg0, XCHAR* arg1);
+    bool                            UI_ConsoleLog                           (XBYTE colorindex, XDWORD translate_id, XCHAR* arg0, XCHAR* arg1, XCHAR* arg2);
+    bool                            UI_ConsoleLog                           (XBYTE colorindex, XDWORD translate_id, XCHAR* arg0, XCHAR* arg1, XCHAR* arg2, XCHAR* arg3);
+    bool                            UI_ConsoleFormatLine                    (const UI_VIDEO_CONSOLE_ENTRY& entry, XSTRING& out);
+    bool                            UI_ConsoleRefresh                       ();
+    bool                            UI_AfterLanguageChange                  ();
     double                          UI_ConsoleHeightForLines                (XDWORD lines);
     bool                            UI_ConsoleApplyGeometry                 ();
     bool                            UI_ConsoleSetExpanded                   (bool expanded);
@@ -254,6 +318,24 @@ class UI_VIDEO : public APPFLOWGRAPHICS, public XFSMACHINE
     bool                            Camera_MarkFrameAlive                   ();
     bool                            Camera_IsStreamStalled                  ();
 
+    bool                            Mic_StartForRecord                      ();
+    bool                            Mic_StopForRecord                       ();
+    bool                            Mic_UpdateRecord                        ();
+    bool                            MicWav_Open                             (XCHAR* mp4path, XDWORD samplerate, XDWORD channels);
+    bool                            MicWav_WritePCM                         (XBYTE* pcm, XDWORD nbytes);
+    bool                            MicWav_Close                            ();
+
+    void                            SetPlaybackAudioMode                    (UI_VIDEO_PLAYAUDIO_MODE mode);
+    UI_VIDEO_PLAYAUDIO_MODE         GetPlaybackAudioMode                    ();
+
+    bool                            PlaybackAudio_Open                      (XCHAR* mp4path);
+    bool                            PlaybackAudio_Close                     ();
+    bool                            PlaybackAudio_Play                      ();
+    bool                            PlaybackAudio_Pause                     ();
+    bool                            PlaybackAudio_Stop                      ();
+    bool                            PlaybackAudio_WriteTempWav              (XBYTE* pcm, XDWORD nbytes, XDWORD samplerate, XDWORD channels, XDWORD startsample);
+    bool                            PlaybackAudio_PrepareFromPCM            (XDWORD startsample);
+
     bool                            Videos_RefreshList                      ();
     bool                            Videos_OpenSelected                     ();
     bool                            Videos_OpenIndex                        (XDWORD index);
@@ -268,7 +350,12 @@ class UI_VIDEO : public APPFLOWGRAPHICS, public XFSMACHINE
     bool                            BuildRecordFileName                     (XPATH& outpath);
     bool                            FormatTimeMMSS                          (XDWORD frames, XDWORD fps, XSTRING& out);
     bool                            FormatFileSize                          (XQWORD bytes, XSTRING& out);
-    bool                            ParseVideoFileMeta                      (XCHAR* filename, XSTRING& fecha, XSTRING& hora, XSTRING& size);
+    bool                            ParseVideoFileMeta                      (XCHAR* filename, XSTRING& fecha, XSTRING& dia, XSTRING& hora, XSTRING& size);
+    bool                            Videos_CacheFileMeta                    (XDWORD index, XCHAR* filename);
+    bool                            Videos_RefreshLocalizedMeta             ();
+    bool                            Videos_ProbeDurationLabel               (XCHAR* filename, XSTRING& out);
+    bool                            Videos_SetCachedDuration                (XDWORD index, XDWORD nframes, XDWORD fps);
+    UI_VIDEO_RECMETA*               Videos_GetMeta                          (XDWORD index);
 
     void                            HandleEvent_UserInterface               (UI_XEVENT* event);
     void                            HandleEvent_Graphics                    (GRPXEVENT* event);
@@ -296,6 +383,8 @@ class UI_VIDEO : public APPFLOWGRAPHICS, public XFSMACHINE
     bool                            console_expanded;
     double                          console_foot_y;
     int                             console_gap_cleanup_frames;
+    UI_VIDEO_CONSOLE_ENTRY          console_msgs[UI_VIDEO_CONSOLE_LINES_EXPANDED];
+    XDWORD                          console_msg_count;
     UI_ELEMENT*                     btn_view_exit;
     UI_VIDEO_ENLARGEMODE            enlarge_mode;
     // Authored panel AABBs (EdgeBottom y) restored when leaving enlarge mode.
@@ -325,6 +414,7 @@ class UI_VIDEO : public APPFLOWGRAPHICS, public XFSMACHINE
 
     DIOCAMERAENUMDEVICES*           cameraenum;
     DIOCAMERA*                      camera;
+    DIOCAMERACONFIG*                cameraconfig;           // owned; CreateCamera keeps a non-owning pointer
     XSTRING                         cameraselectedid;
     XSTRING                         cameraselectedname;
     XSTRING                         camera_list_fingerprint;
@@ -336,6 +426,13 @@ class UI_VIDEO : public APPFLOWGRAPHICS, public XFSMACHINE
     GRPBITMAP*                      camerabmp;
     GRPBITMAP*                      camerapreviewbmp;
     XQWORD                          cameralastseq;
+    // BlitScaled cache key (H3): skip CopyFrom+Scale when seq/slot/cover unchanged.
+    XQWORD                          cam_blit_cache_seq;
+    int                             cam_blit_cache_box_w;
+    int                             cam_blit_cache_box_h;
+    int                             cam_blit_cache_src_w;
+    int                             cam_blit_cache_src_h;
+    bool                            cam_blit_cache_cover;
     XDWORD                          camerawidth;
     XDWORD                          cameraheight;
     int                             camera_orient_ccw;   // extra 0/90/180/270 after MF (USB portrait → 90)
@@ -354,7 +451,30 @@ class UI_VIDEO : public APPFLOWGRAPHICS, public XFSMACHINE
     bool                            recording;
     XQWORD                          record_next_ms;         // next media time slot to stamp (1/fps pacing)
 
+    DIOMIC*                         mic;
+    DIOMICCONFIG*                   micconfig;
+    XQWORD                          miclastseq;
+    bool                            micrecording;           // true when mic was opened for this take
+
+    XFILE*                          micwavfile;             // PCM sidecar (.wav) written alongside the MP4
+    XDWORD                          micwavdatasize;
+    XDWORD                          micwavsamplerate;
+    XDWORD                          micwavchannels;
+    XPATH                           micwavpath;
+
+    UI_VIDEO_PLAYAUDIO_MODE         playaudio_mode;         // WAV companion vs MP4 AAC (set in software)
+    SNDITEM*                        playaudio;              // OpenAL item when loaded from a WAV path
+    XPATH                           playwavpath;            // path fed to WinMM / OpenAL
+    XPATH                           playwav_temp;           // extracted .play.wav for MP4 mode (deleted on close)
+    bool                            playwav_winmm;          // true while WinMM is playing
+    bool                            playwav_istemp;         // playwavpath is playwav_temp
+    UI_ELEMENT_VIDEO_STATE          playaudio_lastvstate;   // edge-detect video STOP → stop audio
+    XBUFFER                         playpcm;                // decoded S16LE from MP4 (MP4 mode)
+    XDWORD                          playpcm_rate;
+    XDWORD                          playpcm_channels;
+
     XVECTOR<XSTRING*>               videofiles;
+    XVECTOR<UI_VIDEO_RECMETA*>      videometa;        // parallel cache: fecha/dia/hora/size/dur/when
     XDWORD                          videoselected;
     double                          play_img_x;
     double                          play_img_y;

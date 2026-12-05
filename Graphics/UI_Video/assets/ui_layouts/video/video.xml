@@ -14,7 +14,13 @@
   <fonts >
     <font name="default" file="Nunito-SemiBold.ttf"></font>
     <font name="bold" file="Nunito-Bold.ttf"></font>
+    <font name="cjk" file="NotoSansSC-Regular.otf"></font>
   </fonts>
+
+  <!-- CJK glyph fallback after Nunito (same pattern as UI_System dashboard). -->
+  <languagefonts >
+    <map language="chi" font="cjk"></map>
+  </languagefonts>
 
   <color name="color_bg">21,26,33,255</color>
   <color name="color_panel">32,38,48,255</color>
@@ -26,9 +32,9 @@
   <color name="color_ink">236,240,245,255</color>
   <color name="color_muted">150,162,178,255</color>
   <color name="color_preview">12,16,22,255</color>
-  <!-- Record: dark idle / intense preselect (boceto). -->
-  <color name="color_rec">127,29,29,255</color>
-  <color name="color_rec_hover">239,68,68,255</color>
+  <!-- Record: intense Grabar / pale Detener. -->
+  <color name="color_rec">239,68,68,255</color>
+  <color name="color_rec_hover">127,29,29,255</color>
   <color name="color_bar_bg">28,34,44,255</color>
   <color name="color_bar">58,111,168,255</color>
   <color name="color_row">32,38,48,255</color>
@@ -52,8 +58,8 @@
       <element name="live_hdr" type="form" xpos="0" ypos="408" width="688" height="36"
                overflow="hidden" visible="false"
                border-width="0" color="color_panel"></element>
-      <element name="live_title" type="text" xpos="16" ypos="419" sizefont="11" color="color_muted">CAMARA EN DIRECTO</element>
-      <element name="live_badge" type="text" xpos="514" ypos="419" sizefont="11" color="color_live">Camara Desconectada</element>
+      <element name="live_title" type="text" xpos="16" ypos="419" sizefont="11" color="color_muted">#[TRANSLATE_168]</element>
+      <element name="live_badge" type="text" xpos="514" ypos="419" sizefont="11" color="color_live">#[TRANSLATE_119]</element>
 
       <!-- Preview below header; meta pills painted on the image after blit. -->
       <!-- Sharp rect (no roundrect/border): camera blit is PutBitmap AABB and would spill past rounded corners. -->
@@ -61,13 +67,13 @@
                overflow="hidden"
                roundrect="0" border-width="0" color="color_preview"></element>
 
-      <element name="live_ov_cam" type="text" xpos="0" ypos="0" sizefont="10" color="color_ink" visible="false">CAM -- - --:--:--</element>
-      <element name="live_ov_res" type="text" xpos="0" ypos="0" sizefont="10" color="color_ink" visible="false">-- x --</element>
+      <element name="live_ov_cam" type="text" xpos="0" ypos="0" sizefont="10" color="color_ink" visible="false">#[TRANSLATE_117]</element>
+      <element name="live_ov_res" type="text" xpos="0" ypos="0" sizefont="10" color="color_ink" visible="false">#[TRANSLATE_169]</element>
 
       <!-- Controls in the 52px band under the preview. Height 32 matches REPRODUCCION transport. -->
       <!-- live_meta retired: FPS + resolution class live on btn_cam_fps / combo_cam_res. -->
       <element name="live_meta" type="text" xpos="0" ypos="0" width="1" height="1" visible="false" sizefont="11" color="color_muted"></element>
-      <element name="live_res" type="text" xpos="0" ypos="0" width="1" height="1" visible="false" sizefont="10" color="color_muted">-- x --</element>
+      <element name="live_res" type="text" xpos="0" ypos="0" width="1" height="1" visible="false" sizefont="10" color="color_muted">#[TRANSLATE_169]</element>
 
       <!-- menudirection=up: open into the live preview above (avoids ghost rows under the bar). -->
       <element name="combo_cameras" type="combo" xpos="16" ypos="8" width="185" height="32"
@@ -75,28 +81,28 @@
                selectablestatus="active" roundrect="4" border-width="1" border-color="color_border"
                bckgrdcolor="color_panel_hi" color="color_ink">(cameras)</element>
 
-      <!-- editable=false like combo_cameras; with ≤1 mode the chevron strip is hidden (CanOpenMenu). -->
+      <!-- editable=false like combo_cameras; with _1 mode the chevron strip is hidden (CanOpenMenu). -->
       <element name="combo_cam_res" type="combo" xpos="209" ypos="8" width="128" height="32"
                sizefont="10" maxsizetext="64" editable="false" menudirection="up"
                selectablestatus="active" roundrect="4" border-width="1" border-color="color_border"
                bckgrdcolor="color_panel_hi" color="color_ink">640x480 SD</element>
 
-      <!-- ypos=14: shared baseline (VectorFont); optical mid ≈ h/2 − 0.22×sizefont in a 32px face. -->
+      <!-- ypos=14: shared baseline (VectorFont); optical mid _ h/2 _ 0.22_sizefont in a 32px face. -->
       <element name="btn_cam_fps" type="button" xpos="345" ypos="8" width="40" height="32"
                selectablestatus="active" allocationtext="none" sizefont="10" roundrect="4"
                bckgrdcolor="color_btn" color="color_ink" border-width="1" border-color="color_border">
         <element name="tx" type="text" xpos="center" ypos="14" sizefont="10" color="color_ink">15</element>
-        <element name="lbl_cam_fps" type="text" xpos="48" ypos="14" sizefont="10" color="color_muted">FPS</element>
+        <element name="lbl_cam_fps" type="text" xpos="48" ypos="14" sizefont="10" color="color_muted">#[TRANSLATE_183]</element>
       </element>
 
       <element name="btn_cam_rot" type="button" xpos="424" ypos="8" width="40" height="32"
                selectablestatus="active" allocationtext="none" sizefont="10" roundrect="4"
                bckgrdcolor="color_btn" color="color_ink" border-width="1" border-color="color_border">
-        <element name="tx" type="text" xpos="center" ypos="14" sizefont="10" color="color_ink">0°</element>
-        <element name="lbl_cam_rot" type="text" xpos="48" ypos="14" sizefont="10" color="color_muted">Rotacion</element>
+        <element name="tx" type="text" xpos="center" ypos="14" sizefont="10" color="color_ink">#[TRANSLATE_184]</element>
+        <element name="lbl_cam_rot" type="text" xpos="48" ypos="14" sizefont="10" color="color_muted">#[TRANSLATE_185]</element>
       </element>
 
-      <!-- Record/enlarge: right edge at panel_live−16 (same inset as combo_cameras left). -->
+      <!-- Record/enlarge: right edge at panel_live_16 (same inset as combo_cameras left). -->
       <element name="btn_record" type="button" xpos="584" ypos="8" width="40" height="32"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_rec" color="color_ink" border-width="1" border-color="color_border">
@@ -128,8 +134,8 @@
       <element name="play_hdr" type="form" xpos="0" ypos="408" width="688" height="36"
                overflow="hidden" visible="false"
                border-width="0" color="color_panel"></element>
-      <element name="play_title" type="text" xpos="16" ypos="419" sizefont="11" color="color_muted">REPRODUCCION</element>
-      <element name="play_status" type="text" xpos="620" ypos="419" sizefont="11" color="color_muted">STOP</element>
+      <element name="play_title" type="text" xpos="16" ypos="419" sizefont="11" color="color_muted">#[TRANSLATE_173]</element>
+      <element name="play_status" type="text" xpos="620" ypos="419" sizefont="11" color="color_muted">#[TRANSLATE_120]</element>
 
       <!-- Sharp rect: Draw_Video blits a square bitmap; rounded frame left corner spill. -->
       <!-- overflow visible: hidden clips via (int)AGG clip_box and can shave the last blit row. -->
@@ -137,8 +143,8 @@
                overflow="visible" autoplay="false" loop="false" fit="contain"
                roundrect="0" border-width="0" color="color_preview"></element>
 
-      <element name="play_ov_when" type="text" xpos="0" ypos="0" sizefont="10" color="color_ink" visible="false">--/--/---- - --:--:--</element>
-      <element name="play_ov_tag" type="text" xpos="0" ypos="0" sizefont="10" color="color_ink" visible="false">GRABACION</element>
+      <element name="play_ov_when" type="text" xpos="0" ypos="0" sizefont="10" color="color_ink" visible="false">-- - --/--/---- - --:--:--</element>
+      <element name="play_ov_tag" type="text" xpos="0" ypos="0" sizefont="10" color="color_ink" visible="false">#[TRANSLATE_169]</element>
 
       <!-- Transport + timeline under the preview. -->
       <element name="play_time_cur" type="text" xpos="16" ypos="44" sizefont="10" color="color_muted">00:00</element>
@@ -193,15 +199,16 @@
              overflow="hidden"
              roundrect="8" border-width="1" linecolor="color_border" color="color_panel">
 
-      <element name="recs_title" type="text" xpos="16" ypos="276" sizefont="11" color="color_muted">GRABACIONES DISPONIBLES</element>
-      <element name="recs_count" type="text" xpos="260" ypos="276" sizefont="11" color="color_ink">0 videos</element>
+      <element name="recs_title" type="text" xpos="16" ypos="276" sizefont="11" color="color_muted">#[TRANSLATE_175]</element>
+      <element name="recs_count" type="text" xpos="260" ypos="276" sizefont="11" color="color_ink">#[TRANSLATE_176]</element>
 
-      <element name="col_h_fecha" type="text" xpos="48"  ypos="246" sizefont="11" color="color_muted">Fecha</element>
-      <element name="col_h_hora"  type="text" xpos="200" ypos="246" sizefont="11" color="color_muted">Hora</element>
-      <element name="col_h_dur"   type="text" xpos="360" ypos="246" sizefont="11" color="color_muted">Duracion</element>
-      <element name="col_h_size"  type="text" xpos="520" ypos="246" sizefont="11" color="color_muted">Tamano</element>
-      <element name="col_h_name"  type="text" xpos="680" ypos="246" sizefont="11" color="color_muted">Archivo</element>
-      <element name="col_h_estado" type="text" xpos="1120" ypos="246" sizefont="11" color="color_muted">Estado</element>
+      <element name="col_h_fecha" type="text" xpos="48"  ypos="246" sizefont="11" color="color_muted">#[TRANSLATE_177]</element>
+      <element name="col_h_dia"   type="text" xpos="168" ypos="246" sizefont="11" color="color_muted">#[TRANSLATE_186]</element>
+      <element name="col_h_hora"  type="text" xpos="300" ypos="246" sizefont="11" color="color_muted">#[TRANSLATE_178]</element>
+      <element name="col_h_dur"   type="text" xpos="440" ypos="246" sizefont="11" color="color_muted">#[TRANSLATE_179]</element>
+      <element name="col_h_size"  type="text" xpos="580" ypos="246" sizefont="11" color="color_muted">#[TRANSLATE_180]</element>
+      <element name="col_h_name"  type="text" xpos="720" ypos="246" sizefont="11" color="color_muted">#[TRANSLATE_181]</element>
+      <element name="col_h_estado" type="text" xpos="1120" ypos="246" sizefont="11" color="color_muted">#[TRANSLATE_182]</element>
 
       <!-- Scrollable video rows only (header stays fixed above). -->
       <element name="recs_list" type="form" xpos="12" ypos="8" width="1360" height="230"
@@ -211,321 +218,353 @@
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_0_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_0_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_0_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_0_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_0_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_0_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_0_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_0_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_0_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_0_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_0_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_0_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_1" type="button" xpos="4" ypos="164" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_1_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_1_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_1_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_1_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_1_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_1_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_1_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_1_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_1_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_1_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_1_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_1_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_2" type="button" xpos="4" ypos="132" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_2_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_2_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_2_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_2_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_2_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_2_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_2_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_2_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_2_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_2_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_2_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_2_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_3" type="button" xpos="4" ypos="100" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_3_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_3_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_3_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_3_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_3_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_3_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_3_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_3_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_3_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_3_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_3_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_3_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_4" type="button" xpos="4" ypos="68" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_4_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_4_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_4_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_4_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_4_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_4_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_4_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_4_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_4_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_4_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_4_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_4_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_5" type="button" xpos="4" ypos="36" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_5_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_5_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_5_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_5_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_5_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_5_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_5_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_5_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_5_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_5_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_5_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_5_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_6" type="button" xpos="4" ypos="4" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_6_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_6_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_6_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_6_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_6_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_6_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_6_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_6_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_6_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_6_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_6_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_6_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_7" type="button" xpos="4" ypos="-28" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_7_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_7_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_7_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_7_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_7_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_7_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_7_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_7_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_7_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_7_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_7_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_7_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_8" type="button" xpos="4" ypos="-60" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_8_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_8_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_8_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_8_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_8_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_8_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_8_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_8_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_8_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_8_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_8_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_8_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_9" type="button" xpos="4" ypos="-92" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_9_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_9_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_9_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_9_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_9_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_9_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_9_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_9_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_9_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_9_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_9_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_9_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_10" type="button" xpos="4" ypos="-124" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_10_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_10_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_10_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_10_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_10_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_10_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_10_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_10_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_10_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_10_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_10_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_10_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_11" type="button" xpos="4" ypos="-156" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_11_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_11_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_11_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_11_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_11_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_11_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_11_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_11_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_11_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_11_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_11_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_11_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_12" type="button" xpos="4" ypos="-188" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_12_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_12_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_12_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_12_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_12_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_12_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_12_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_12_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_12_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_12_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_12_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_12_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_13" type="button" xpos="4" ypos="-220" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_13_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_13_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_13_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_13_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_13_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_13_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_13_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_13_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_13_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_13_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_13_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_13_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_14" type="button" xpos="4" ypos="-252" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_14_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_14_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_14_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_14_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_14_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_14_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_14_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_14_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_14_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_14_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_14_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_14_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_15" type="button" xpos="4" ypos="-284" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_15_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_15_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_15_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_15_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_15_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_15_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_15_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_15_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_15_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_15_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_15_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_15_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_16" type="button" xpos="4" ypos="-316" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_16_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_16_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_16_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_16_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_16_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_16_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_16_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_16_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_16_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_16_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_16_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_16_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_17" type="button" xpos="4" ypos="-348" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_17_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_17_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_17_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_17_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_17_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_17_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_17_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_17_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_17_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_17_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_17_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_17_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_18" type="button" xpos="4" ypos="-380" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_18_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_18_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_18_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_18_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_18_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_18_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_18_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_18_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_18_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_18_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_18_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_18_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_19" type="button" xpos="4" ypos="-412" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_19_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_19_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_19_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_19_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_19_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_19_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_19_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_19_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_19_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_19_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_19_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_19_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_20" type="button" xpos="4" ypos="-444" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_20_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_20_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_20_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_20_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_20_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_20_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_20_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_20_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_20_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_20_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_20_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_20_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_21" type="button" xpos="4" ypos="-476" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_21_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_21_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_21_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_21_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_21_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_21_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_21_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_21_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_21_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_21_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_21_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_21_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_22" type="button" xpos="4" ypos="-508" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_22_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_22_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_22_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_22_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_22_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_22_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_22_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_22_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_22_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_22_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_22_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_22_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_23" type="button" xpos="4" ypos="-540" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_23_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_23_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_23_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_23_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_23_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_23_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_23_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_23_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_23_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_23_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_23_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_23_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_24" type="button" xpos="4" ypos="-572" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_24_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_24_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_24_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_24_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_24_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_24_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_24_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_24_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_24_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_24_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_24_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_24_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_25" type="button" xpos="4" ypos="-604" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_25_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_25_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_25_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_25_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_25_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_25_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_25_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_25_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_25_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_25_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_25_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_25_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_26" type="button" xpos="4" ypos="-636" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_26_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_26_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_26_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_26_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_26_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_26_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_26_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_26_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_26_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_26_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_26_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_26_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_27" type="button" xpos="4" ypos="-668" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_27_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_27_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_27_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_27_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_27_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_27_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_27_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_27_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_27_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_27_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_27_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_27_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_28" type="button" xpos="4" ypos="-700" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_28_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_28_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_28_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_28_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_28_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_28_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_28_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_28_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_28_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_28_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_28_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_28_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_29" type="button" xpos="4" ypos="-732" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_29_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_29_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_29_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_29_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_29_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_29_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_29_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_29_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_29_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_29_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_29_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_29_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_30" type="button" xpos="4" ypos="-764" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_30_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_30_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_30_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_30_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_30_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_30_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_30_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_30_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_30_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_30_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_30_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_30_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       <element name="rec_31" type="button" xpos="4" ypos="-796" width="1344" height="30"
                selectablestatus="active" allocationtext="none" sizefont="11" roundrect="4"
                bckgrdcolor="color_row" color="color_ink" visible="false">
         <element name="rec_31_fecha"  type="text" xpos="32"   ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_31_hora"   type="text" xpos="184"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_31_dur"    type="text" xpos="344"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_31_size"   type="text" xpos="504"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_31_name"   type="text" xpos="664"  ypos="8" sizefont="11" color="color_ink">--</element>
-        <element name="rec_31_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">Disponible</element>
+        <element name="rec_31_dia"    type="text" xpos="152"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_31_hora"   type="text" xpos="284"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_31_dur"    type="text" xpos="424"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_31_size"   type="text" xpos="564"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_31_name"   type="text" xpos="704"  ypos="8" sizefont="11" color="color_ink">--</element>
+        <element name="rec_31_estado" type="text" xpos="1104" ypos="8" sizefont="11" color="color_muted">#[TRANSLATE_125]</element>
       </element>
       </element>
     </element>
@@ -543,7 +582,7 @@
     </element>
 
     <!-- ===== FOOTER: brand + app message console (8px from recs / window bottom) ===== -->
-    <!-- ypos 878 = layout 886 − 8px margin; height 66 = 4 lines with equal pad_y top/bottom. -->
+    <!-- ypos 878 = layout 886 _ 8px margin; height 66 = 4 lines with equal pad_y top/bottom. -->
     <element name="footer_bar" type="form" xpos="0" ypos="878" width="1400" height="66"
              overflow="visible"
              roundrect="0" border-width="0" color="color_bg">

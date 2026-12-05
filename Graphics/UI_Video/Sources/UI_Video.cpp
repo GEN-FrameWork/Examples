@@ -32,6 +32,8 @@
 
 #ifdef WINDOWS
 #include <windows.h>
+#include <mmsystem.h>
+#pragma comment(lib, "winmm.lib")
 #endif
 
 
@@ -69,6 +71,17 @@
 #include "DIOCameraDevice.h"
 #include "DIOCameraEnumDevices.h"
 #include "DIOCameraFrame.h"
+#endif
+
+#ifdef DIO_MIC_ACTIVE
+#include "DIOMic.h"
+#include "DIOMicConfig.h"
+#include "DIOMicSample.h"
+#endif
+
+#ifdef SND_ACTIVE
+#include "SNDFactory.h"
+#include "SNDItem.h"
 #endif
 
 #include "GRP2DCanvas.h"
@@ -297,6 +310,9 @@ bool UI_VIDEO::AppProc_FirstUpdate()
 
   Camera_UpdateCaptureChrome();
 
+  // Test: play AAC from the MP4 (no companion .wav required). Switch back with MODE_WAV.
+  SetPlaybackAudioMode(UI_VIDEO_PLAYAUDIO_MODE_MP4);
+
   Camera_Enum();
   Videos_RefreshList();
 
@@ -382,6 +398,8 @@ bool UI_VIDEO::AppProc_End()
 
   videofiles.DeleteContents();
   videofiles.DeleteAll();
+  videometa.DeleteContents();
+  videometa.DeleteAll();
 
   if(camerabmp)
     {
@@ -394,6 +412,7 @@ bool UI_VIDEO::AppProc_End()
       GRPFACTORY::GetInstance().DeleteBitmap(camerapreviewbmp);
       camerapreviewbmp = NULL;
     }
+  cam_blit_cache_seq = (XQWORD)-1;
 
   if(camera_hotplug_timer)
     {
@@ -428,8 +447,8 @@ bool UI_VIDEO::AppProc_End()
   #endif
 
   APPFLOW_EXTENDED.APPEnd();
+  APPFLOW_EXTENDED.DelInstance();
   APPFLOW_CFG.DelInstance();
-  APPFLOW_EXTENDED.DelInstance();  
 
   return true;
 }
@@ -581,7 +600,7 @@ bool UI_VIDEO::UpdateInput()
           const bool skip_click = recs_scrolled || GEN_USERINTERFACE.ScrollBar_IsDragging();
           recs_scrolled = false;
 
-          // While a capture combo popup is open, never let EditText_OnPointer consume the release —
+          // While a capture combo popup is open, never let EditText_OnPointer consume the release _
           // the combo field AABB sits under the seam and would swallow option clicks.
           const bool cameras_menu_open_click = (combo_cameras && combo_cameras->IsMenuVisible()) ||
                                               (combo_cam_res && combo_cam_res->IsMenuVisible());
@@ -593,7 +612,7 @@ bool UI_VIDEO::UpdateInput()
 
           if(skip_click)
             {
-              // Scroll gesture ended on release — do not open the row under the pointer.
+              // Scroll gesture ended on release _ do not open the row under the pointer.
             }
            else if(cameras_menu_open_click)
             {
@@ -629,7 +648,7 @@ bool UI_VIDEO::UpdateInput()
             }
            else if(!edit_owned)
             {
-              // Nested scroll rows can miss PreSelect clip tests — resolve recordings clicks here.
+              // Nested scroll rows can miss PreSelect clip tests _ resolve recordings clicks here.
               int rec_index = UI_RecsHitTest(now_cursor_x, now_cursor_y);
               if(rec_index >= 0)
                 {
@@ -988,7 +1007,7 @@ bool UI_VIDEO::UI_CacheTransportIcons()
   GRP2DCANVAS* canvas = viewport->GetCanvas();
   if(!canvas) return false;
 
-  // Pre-warm GEN SVG→bitmap cache (same key as layout animation <image width height>).
+  // Pre-warm GEN SVG_bitmap cache (same key as layout animation <image width height>).
   struct ICONCACHEENTRY
   {
     XCHAR* resource;
@@ -1049,6 +1068,9 @@ bool UI_VIDEO::UI_SetText(XCHAR* name, XCHAR* value)
   UI_ELEMENT_TEXT* text = (UI_ELEMENT_TEXT*)GEN_USERINTERFACE.Element_Get(name, UI_ELEMENT_TYPE_TEXT);
   if(!text || !text->GetText()) return false;
 
+  // M1: skip Set + dirty when the caption is already identical.
+  if(!text->GetText()->Compare(value, false)) return true;
+
   text->GetText()->Set(value);
   GEN_USERINTERFACE.Elements_SetToRedraw(text);
   return true;
@@ -1099,21 +1121,22 @@ bool UI_VIDEO::FormatFileSize(XQWORD bytes, XSTRING& out)
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
-* @fn         bool UI_VIDEO::ParseVideoFileMeta(XCHAR* filename, XSTRING& fecha, XSTRING& hora, XSTRING& size)
-* @brief      Parses YYYYMMDD_HHMMSS name and file size for list columns.
+* @fn         bool UI_VIDEO::ParseVideoFileMeta(XCHAR* filename, XSTRING& fecha, XSTRING& dia, XSTRING& hora, XSTRING& size)
+* @brief      Parses YYYYMMDD_HHMMSS name, day-of-week, and file size for list columns.
 * @ingroup    EXAMPLES
 *
 *---------------------------------------------------------------------------------------------------------------------*/
-bool UI_VIDEO::ParseVideoFileMeta(XCHAR* filename, XSTRING& fecha, XSTRING& hora, XSTRING& size)
+bool UI_VIDEO::ParseVideoFileMeta(XCHAR* filename, XSTRING& fecha, XSTRING& dia, XSTRING& hora, XSTRING& size)
 {
   fecha = NL("--/--/----");
+  dia   = NL("--");
   hora  = NL("--:--:--");
   size  = NL("--");
 
   if(!filename) return false;
 
   XSTRING name(filename);
-  // Expected: YYYYMMDD_HHMMSS.ext — parse by fixed offsets (UnFormat %0Nd does not advance).
+  // Expected: YYYYMMDD_HHMMSS.ext _ parse by fixed offsets (UnFormat %0Nd does not advance).
   if(name.GetSize() >= 15)
     {
       auto digits2 = [&](int i) -> int
@@ -1143,6 +1166,19 @@ bool UI_VIDEO::ParseVideoFileMeta(XCHAR* filename, XSTRING& fecha, XSTRING& hora
         {
           fecha.Format(NL("%02d/%02d/%04d"), d, mo, y);
           hora.Format(NL("%02d:%02d:%02d"), h, mi, s);
+
+          XDATETIME* dt = GEN_XFACTORY.CreateDateTime();
+          if(dt)
+            {
+              dt->SetYear(y);
+              dt->SetMonth(mo);
+              dt->SetDay(d);
+              dt->SetHours(h);
+              dt->SetMinutes(mi);
+              dt->SetSeconds(s);
+              dt->GetDayOfWeekString(dia);
+              GEN_XFACTORY.DeleteDateTime(dt);
+            }
         }
     }
 
@@ -1200,13 +1236,91 @@ bool UI_VIDEO::UI_InitAppConsole()
       log_console->SetBackgroundColorSet(true);
     }
 
-  log_console->Clear();
-  log_console->PrintColor(UI_ELEMENT_CONSOLE_COLOR_GREEN, NL("Camara Monitor listo."));
-  log_console->PrintColor(UI_ELEMENT_CONSOLE_COLOR_GRAY,  NL("Consola de mensajes de aplicacion."));
-  log_console->PrintColor(UI_ELEMENT_CONSOLE_COLOR_GRAY,  NL("Clic para expandir / contraer."));
+  console_msg_count = 0;
+  UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_GREEN, UI_VIDEO_TRANSLATEID_UI_VIDEO_CAMARA_MONITOR_LISTO);
+  UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_GRAY,  UI_VIDEO_TRANSLATEID_UI_VIDEO_CONSOLA_DE_MENSAJES_DE_APLICACION);
+  UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_GRAY,  UI_VIDEO_TRANSLATEID_UI_VIDEO_CLIC_PARA_EXPANDIR_CONTRAER);
 
   UI_ConsoleApplyGeometry();
-  UI_ConsolePinToTail();
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::UI_ConsoleFormatLine(const UI_VIDEO_CONSOLE_ENTRY& entry, XSTRING& out)
+* @brief      Builds one console line from a translate ID and stored Format args.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::UI_ConsoleFormatLine(const UI_VIDEO_CONSOLE_ENTRY& entry, XSTRING& out)
+{
+  out.Empty();
+  if(!entry.id) return false;
+
+  XCHAR* mask = TL((UI_VIDEO_TRANSLATEID)entry.id);
+  if(!mask) return false;
+
+  if(entry.nargs == 0)
+    {
+      out.Set(mask);
+      return true;
+    }
+
+  // Camara cambiada + optional " (antes %s)" suffix (two translate IDs, like XTM composed status).
+  if(entry.id == (XDWORD)UI_VIDEO_TRANSLATEID_UI_VIDEO_CAMARA_CAMBIADA && entry.nargs >= 2)
+    {
+      XSTRING head;
+      XSTRING tail;
+      head.Format(mask, entry.arg[0].Get());
+      tail.Format(TL(UI_VIDEO_TRANSLATEID_UI_VIDEO_ANTES), entry.arg[1].Get());
+      out = head;
+      out.Add(tail.Get());
+      return true;
+    }
+
+  if(entry.nargs == 1)
+    {
+      out.Format(mask, entry.arg[0].Get());
+      return true;
+    }
+  if(entry.nargs == 2)
+    {
+      out.Format(mask, entry.arg[0].Get(), entry.arg[1].Get());
+      return true;
+    }
+  if(entry.nargs == 3)
+    {
+      out.Format(mask, entry.arg[0].Get(), entry.arg[1].Get(), entry.arg[2].Get());
+      return true;
+    }
+
+  out.Format(mask, entry.arg[0].Get(), entry.arg[1].Get(), entry.arg[2].Get(), entry.arg[3].Get());
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::UI_ConsoleRefresh()
+* @brief      Rebuilds the footer console from stored translate IDs (language change).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::UI_ConsoleRefresh()
+{
+  if(!log_console) log_console = (UI_ELEMENT_CONSOLE*)GEN_USERINTERFACE.Element_Get(NL("log_console"), UI_ELEMENT_TYPE_CONSOLE);
+  if(!log_console) return false;
+
+  log_console->Clear();
+  for(XDWORD c=0; c<console_msg_count; c++)
+    {
+      XSTRING line;
+      if(!UI_ConsoleFormatLine(console_msgs[c], line)) continue;
+      log_console->PrintColor(console_msgs[c].colorindex, line.Get());
+    }
+
+  if(!console_expanded) UI_ConsolePinToTail();
   GEN_USERINTERFACE.Elements_SetToRedraw(log_console, true);
   return true;
 }
@@ -1214,20 +1328,122 @@ bool UI_VIDEO::UI_InitAppConsole()
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
-* @fn         bool UI_VIDEO::UI_ConsoleLog(XBYTE colorindex, XCHAR* text)
-* @brief      Appends a line to the footer console (colors align with XTRACE_COLOR_*).
+* @fn         bool UI_VIDEO::UI_ConsoleLog(XBYTE colorindex, XDWORD translate_id, ...)
+* @brief      Appends a translatable console line (ID + optional Format args).
 * @ingroup    EXAMPLES
 *
 *---------------------------------------------------------------------------------------------------------------------*/
-bool UI_VIDEO::UI_ConsoleLog(XBYTE colorindex, XCHAR* text)
+bool UI_VIDEO::UI_ConsoleLog(XBYTE colorindex, XDWORD translate_id)
 {
-  if(!text) return false;
+  return UI_ConsoleLog(colorindex, translate_id, NULL, NULL, NULL, NULL);
+}
+
+
+bool UI_VIDEO::UI_ConsoleLog(XBYTE colorindex, XDWORD translate_id, XCHAR* arg0)
+{
+  return UI_ConsoleLog(colorindex, translate_id, arg0, NULL, NULL, NULL);
+}
+
+
+bool UI_VIDEO::UI_ConsoleLog(XBYTE colorindex, XDWORD translate_id, XCHAR* arg0, XCHAR* arg1)
+{
+  return UI_ConsoleLog(colorindex, translate_id, arg0, arg1, NULL, NULL);
+}
+
+
+bool UI_VIDEO::UI_ConsoleLog(XBYTE colorindex, XDWORD translate_id, XCHAR* arg0, XCHAR* arg1, XCHAR* arg2)
+{
+  return UI_ConsoleLog(colorindex, translate_id, arg0, arg1, arg2, NULL);
+}
+
+
+bool UI_VIDEO::UI_ConsoleLog(XBYTE colorindex, XDWORD translate_id, XCHAR* arg0, XCHAR* arg1, XCHAR* arg2, XCHAR* arg3)
+{
+  if(!translate_id) return false;
   if(!log_console) log_console = (UI_ELEMENT_CONSOLE*)GEN_USERINTERFACE.Element_Get(NL("log_console"), UI_ELEMENT_TYPE_CONSOLE);
   if(!log_console) return false;
 
-  log_console->PrintColor(colorindex, text);
+  UI_VIDEO_CONSOLE_ENTRY entry;
+  entry.id         = translate_id;
+  entry.colorindex = colorindex;
+  entry.nargs      = 0;
+  if(arg0) { entry.arg[0].Set(arg0); entry.nargs = 1; }
+  if(arg1) { entry.arg[1].Set(arg1); entry.nargs = 2; }
+  if(arg2) { entry.arg[2].Set(arg2); entry.nargs = 3; }
+  if(arg3) { entry.arg[3].Set(arg3); entry.nargs = 4; }
+
+  if(console_msg_count < (XDWORD)UI_VIDEO_CONSOLE_LINES_EXPANDED)
+    {
+      console_msgs[console_msg_count] = entry;
+      console_msg_count++;
+    }
+   else
+    {
+      for(XDWORD c=1; c<(XDWORD)UI_VIDEO_CONSOLE_LINES_EXPANDED; c++)
+        {
+          console_msgs[c - 1] = console_msgs[c];
+        }
+      console_msgs[UI_VIDEO_CONSOLE_LINES_EXPANDED - 1] = entry;
+      console_msg_count = (XDWORD)UI_VIDEO_CONSOLE_LINES_EXPANDED;
+    }
+
+  XSTRING line;
+  if(!UI_ConsoleFormatLine(entry, line)) return false;
+  log_console->PrintColor(colorindex, line.Get());
   if(!console_expanded) UI_ConsolePinToTail();
   GEN_USERINTERFACE.Elements_SetToRedraw(log_console, true);
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::UI_AfterLanguageChange()
+* @brief      After Layouts_ApplyTranslations: refresh console lines and chrome title.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::UI_AfterLanguageChange()
+{
+  UI_ConsoleRefresh();
+
+  // Day-of-week strings come from GEN_TL via XDATETIME; they are cached in videometa.
+  Videos_RefreshLocalizedMeta();
+
+  // Runtime labels that are not #[TRANSLATE] masks.
+  UI_UpdateStatus();
+  UI_UpdateRecordingsRows();
+  UI_UpdatePreviewOverlays();
+  UI_SetFooterBrandVersion();
+
+  if(GetMainScreen() && GetMainScreen()->GetTitle())
+    {
+      XSTRING title;
+      title = TL(UI_VIDEO_TRANSLATEID_TRANSLATESCAN_UI_LAYOUTSDEFAULTWINDOWSCHROMES_DEFAULTWINDOWSCHROMES_TITLE);
+      GetMainScreen()->GetTitle()->Set(title.Get());
+
+      UI_LAYOUT* chrome = GEN_USERINTERFACE.Layouts_Get(NL("chrome"));
+      if(!chrome && GetMainScreen()->GetCFGChromesLayout()) chrome = GetMainScreen()->GetCFGChromesLayout();
+      if(chrome)
+        {
+          UI_ELEMENT* title_el = chrome->Elements_Get(UI_ELEMENT_CHROMEROLE_TITLE);
+          if(title_el && title_el->GetType() == UI_ELEMENT_TYPE_TEXT)
+            {
+              UI_ELEMENT_TEXT* title_txt = (UI_ELEMENT_TEXT*)title_el;
+              if(chrome->GetSkin() && chrome->GetSkin()->GetDrawMode() == UI_SKIN_DRAWMODE_CANVAS)
+                {
+                  ((UI_SKINCANVAS*)chrome->GetSkin())->PrepareTextContentChange(title_txt);
+                }
+              title_txt->GetText()->Set(title.Get());
+              title_txt->SetMustReDraw(true);
+              GEN_USERINTERFACE.Elements_SetToRedraw(title_txt, true);
+            }
+        }
+    }
+
+  UI_LAYOUT* video = GEN_USERINTERFACE.Layouts_Get(NL("video"));
+  if(video) video->Elements_SetToRedraw();
+
   return true;
 }
 
@@ -1287,7 +1503,7 @@ bool UI_VIDEO::UI_ConsoleWipeRect(double left, double top, double right, double 
   // ending at the console top edge cannot erase the collapsed border.
   if((right <= left) || (bottom <= top)) return false;
 
-  // Solid page color (layout backgroundcolor) — NOT layout->GetBackground() bitmap: that
+  // Solid page color (layout backgroundcolor) _ NOT layout->GetBackground() bitmap: that
   // snapshot can still hold the expanded console, so "erasing" with it re-stamps the ghost.
   GRP2DCOLOR_RGBA8 page(21, 26, 33, 255);
   int ix1 = (int)left;
@@ -1370,7 +1586,7 @@ bool UI_VIDEO::UI_ConsoleApplyGeometry()
 {
   if(!log_console || !log_console->GetBoundaryLine()) return false;
 
-  // Exact Draw_Console fit → equal pad_y above first / below last line.
+  // Exact Draw_Console fit _ equal pad_y above first / below last line.
   double new_h = console_expanded ? UI_ConsoleHeightForLines(UI_VIDEO_CONSOLE_LINES_EXPANDED)
                                   : UI_ConsoleHeightForLines(UI_VIDEO_CONSOLE_LINES_COLLAPSED);
   if(new_h < 1.0) return false;
@@ -1405,7 +1621,7 @@ bool UI_VIDEO::UI_ConsoleApplyGeometry()
   if(skin && panel_recs) skin->DiscardFormBackdrop(panel_recs);
 
   // Collapse after expand: drop rebuild caches, solid-page-wipe the OLD tall AABB (layout
-  // background bitmaps can still hold the expanded console — do NOT blit those), shrink, then
+  // background bitmaps can still hold the expanded console _ do NOT blit those), shrink, then
   // let panel_recs redraw the overlapped list. Gap chrome is re-wiped for a few DrawFrames.
   const double console_x = log_console->GetXPosition();
   const double console_w = bl->width;
@@ -1640,7 +1856,7 @@ static bool UI_RecsRowPlateRect(UI_ELEMENT* row, int index,
   // Always index-based: unused XML slots keep negative ypos that must not drive paint/hit.
   // GEN child ypos is measured up from the father's BOTTOM edge. Screen bottom-edge:
   //   y = list_y - design_ypos + scroll_y, with design_ypos = list_h - pad - h - index*step
-  // (rec_0 ypos=196 → near the top of the list).
+  // (rec_0 ypos=196 _ near the top of the list).
   double list_y   = list_top + list_h;
   double design_y = list_h - pad - h - (double)index * step;
 
@@ -1824,30 +2040,38 @@ bool UI_VIDEO::UI_UpdatePreviewOverlays()
           timestr.Format(NL("%02d:%02d:%02d"), dt->GetHours(), dt->GetMinutes(), dt->GetSeconds());
           GEN_XFACTORY.DeleteDateTime(dt);
         }
-      camlabel.Format(NL("CAM %s - %s"), camid.Get(), timestr.Get());
+      camlabel.Format(TL(UI_VIDEO_TRANSLATEID_UI_VIDEO_CAM), camid.Get(), timestr.Get());
       Camera_FormatResolutionLabel(camerawidth ? camerawidth : Camera_GetCaptureWidth(),
                                    cameraheight ? cameraheight : Camera_GetCaptureHeight(),
                                    reslabel);
     }
    else
     {
-      camlabel = NL("CAM -- - --:--:--");
+      camlabel = TL(UI_VIDEO_TRANSLATEID_UI_VIDEO_CAM_2);
       reslabel = NL("-- x --");
     }
   UI_SetText(NL("live_ov_cam"), camlabel.Get());
   UI_SetText(NL("live_ov_res"), reslabel.Get());
 
-  XSTRING whenlabel = NL("--/--/---- - --:--:--");
-  if(videoselected < videofiles.GetSize() && videofiles.Get(videoselected))
-    {
-      XSTRING fecha;
-      XSTRING hora;
-      XSTRING size;
-      ParseVideoFileMeta(videofiles.Get(videoselected)->Get(), fecha, hora, size);
-      whenlabel.Format(NL("%s - %s"), fecha.Get(), hora.Get());
-    }
+  XSTRING whenlabel = NL("-- - --/--/---- - --:--:--");
+  UI_VIDEO_RECMETA* selmeta = Videos_GetMeta(videoselected);
+  if(selmeta && !selmeta->when.IsEmpty()) whenlabel = selmeta->when;
   UI_SetText(NL("play_ov_when"), whenlabel.Get());
-  UI_SetText(NL("play_ov_tag"), NL("GRABACION"));
+
+  XSTRING playres = NL("-- x --");
+  if(preview_playback && preview_playback->IsOpen())
+    {
+      XDWORD pw = 0;
+      XDWORD ph = 0;
+      GRPBITMAP* fb = preview_playback->GetFrameBitmap();
+      if(fb)
+        {
+          pw = (XDWORD)fb->GetWidth();
+          ph = (XDWORD)fb->GetHeight();
+        }
+      if(pw && ph) Camera_FormatResolutionLabel(pw, ph, playres);
+    }
+  UI_SetText(NL("play_ov_tag"), playres.Get());
 
   // Keep carriers invisible to the UI pass; UI_DrawPreviewOverlays paints them on the video.
   XCHAR* ov_names[] = { NL("live_ov_cam"), NL("live_ov_res"), NL("play_ov_when"), NL("play_ov_tag") };
@@ -1926,7 +2150,7 @@ bool UI_VIDEO::UI_DrawPreviewOverlays()
         #endif
         GRP2DCOLOR_RGBA8 ledcol = camok ? GRP2DCOLOR_RGBA8(77, 206, 149, 255)
                                         : GRP2DCOLOR_RGBA8(196, 64, 64, 255);
-        // Optical mid of Latin caption ≈ 0.28×sizefont above VectorFont baseline (LED centered on glyphs).
+        // Optical mid of Latin caption _ 0.28_sizefont above VectorFont baseline (LED centered on glyphs).
         const double led_r   = 4.0;
         const double sf      = (double)((badge->GetSizeFont() > 0) ? badge->GetSizeFont() : 11);
         const double optical = sf * 0.28;
@@ -1950,12 +2174,17 @@ bool UI_VIDEO::UI_DrawPreviewOverlays()
     bool   bottom_right;
   };
 
+  // H4/M3: play pills are alpha-composited on the letterbox. Only repaint them when
+  // Draw_Video blitted a clean plate this frame (otherwise they stack). Live pills sit on
+  // Camera_UpdatePreview's blit, which refreshes the pixels every tick while the cam is up.
+  const bool play_plate_fresh = (preview_playback && preview_playback->DrewThisFrame());
+
   METAPILL pills[4] =
     {
       { NL("live_ov_cam") , live_x, live_y, live_w, live_h, show_live, false },
       { NL("live_ov_res") , live_x, live_y, live_w, live_h, show_live, true  },
-      { NL("play_ov_when"), play_x, play_y, play_w, play_h, show_play, false },
-      { NL("play_ov_tag") , play_x, play_y, play_w, play_h, show_play, true  },
+      { NL("play_ov_when"), play_x, play_y, play_w, play_h, show_play && play_plate_fresh, false },
+      { NL("play_ov_tag") , play_x, play_y, play_w, play_h, show_play && play_plate_fresh, true  },
     };
 
   for(XDWORD i=0; i<4; i++)
@@ -2008,17 +2237,23 @@ bool UI_VIDEO::UI_UpdateStatus()
   #endif
 
   // Camera status in header (outside image): green LED+text connected / red disconnected.
-  XCHAR*  camstatus = camok ? NL("Camara Conectada") : NL("Camara Desconectada");
+  XCHAR*  camstatus = camok ? TL(UI_VIDEO_TRANSLATEID_UI_VIDEO_CAMARA_CONECTADA) : TL(UI_VIDEO_TRANSLATEID_UI_VIDEO_CAMARA_DESCONECTADA);
   XCHAR*  camcolor  = camok ? NL("77,206,149,255")   : NL("196,64,64,255");
 
   UI_SetText(NL("live_badge"), camstatus);
 
-  UI_ELEMENT_TEXT* badgetxt = (UI_ELEMENT_TEXT*)GEN_USERINTERFACE.Element_Get(NL("live_badge"), UI_ELEMENT_TYPE_TEXT);
-  if(badgetxt && badgetxt->GetColor())
+  // M1: badge colour only when connection state flips (UI_SetText already dirties on text change).
+  static int last_badge_camok = -1;
+  if((int)camok != last_badge_camok)
     {
-      badgetxt->GetColor()->SetFromString(camcolor);
-      badgetxt->SetColorSet(true);
-      GEN_USERINTERFACE.Elements_SetToRedraw(badgetxt);
+      last_badge_camok = (int)camok;
+      UI_ELEMENT_TEXT* badgetxt = (UI_ELEMENT_TEXT*)GEN_USERINTERFACE.Element_Get(NL("live_badge"), UI_ELEMENT_TYPE_TEXT);
+      if(badgetxt && badgetxt->GetColor())
+        {
+          badgetxt->GetColor()->SetFromString(camcolor);
+          badgetxt->SetColorSet(true);
+          GEN_USERINTERFACE.Elements_SetToRedraw(badgetxt);
+        }
     }
 
   XSTRING res;
@@ -2035,19 +2270,19 @@ bool UI_VIDEO::UI_UpdateStatus()
   UI_SetText(NL("live_res"), res.Get());
   Camera_UpdateCaptureChrome();
 
-  XCHAR* playlabel = NL("STOP");
+  XCHAR* playlabel = TL(UI_VIDEO_TRANSLATEID_UI_VIDEO_STOP);
   if(preview_playback)
     {
       switch(preview_playback->GetState())
         {
-          case UI_ELEMENT_VIDEO_STATE_PLAY  : playlabel = NL("PLAY");  break;
-          case UI_ELEMENT_VIDEO_STATE_PAUSE : playlabel = NL("PAUSA"); break;
-                                  default  : playlabel = NL("STOP");  break;
+          case UI_ELEMENT_VIDEO_STATE_PLAY  : playlabel = TL(UI_VIDEO_TRANSLATEID_UI_VIDEO_PLAY);  break;
+          case UI_ELEMENT_VIDEO_STATE_PAUSE : playlabel = TL(UI_VIDEO_TRANSLATEID_UI_VIDEO_PAUSA); break;
+                                  default  : playlabel = TL(UI_VIDEO_TRANSLATEID_UI_VIDEO_STOP);  break;
         }
     }
   UI_SetText(NL("play_status"), playlabel);
 
-  // Enlarge mode: only chrome + image + return — do not revive list/transport chrome.
+  // Enlarge mode: only chrome + image + return _ do not revive list/transport chrome.
   if(enlarge_mode != UI_VIDEO_ENLARGE_NONE) return true;
 
   UI_AlignHeaderStatuses();
@@ -2063,7 +2298,7 @@ bool UI_VIDEO::UI_UpdateStatus()
 /**-------------------------------------------------------------------------------------------------------------------
 *
 * @fn         bool UI_VIDEO::UI_UpdateTransportChrome()
-* @brief      Boceto transport/Ampliar/Grabar washes: blue preselect; record dark/intense red.
+* @brief      Boceto transport/Ampliar/Grabar washes: blue preselect; Grabar intense / Detener pale.
 * @ingroup    EXAMPLES
 *
 *---------------------------------------------------------------------------------------------------------------------*/
@@ -2075,25 +2310,46 @@ bool UI_VIDEO::UI_UpdateTransportChrome()
     NL("btn_cam_fps"), NL("btn_cam_rot")
   };
 
+  // M1: only dirty buttons whose hover (or record) visual actually changed.
+  static XDWORD last_hover_mask = 0xFFFFFFFFu;
+  static int    last_recording  = -1;
+  XDWORD        hover_mask      = 0;
+
   for(XDWORD i=0; i<(XDWORD)(sizeof(transport)/sizeof(transport[0])); i++)
     {
       UI_ELEMENT* btn = GEN_USERINTERFACE.Element_Get(transport[i], UI_ELEMENT_TYPE_BUTTON);
       if(!btn || !btn->IsVisible() || !btn->GetBackgroundColor()) continue;
 
       bool hover = btn->IsPreSelect();
+      if(hover) hover_mask |= (1u << i);
+
+      const bool changed = ((last_hover_mask == 0xFFFFFFFFu) ||
+                            (((last_hover_mask >> i) & 1u) != (hover ? 1u : 0u)));
+
       btn->GetBackgroundColor()->SetFromString(hover ? UI_VIDEO_BTN_COLOR_HOVER : UI_VIDEO_BTN_COLOR_IDLE);
       btn->GetBackgroundColor()->SetAlpha(255);
       btn->SetBackgroundColorSet(true);
       btn->SetBorderWidth(1.0);
       // Idle: grey contour. Preselect: same as fill so the blue wash stays clean (boceto play).
       btn->SetBorderColorFromString(hover ? UI_VIDEO_BTN_COLOR_HOVER : UI_VIDEO_BTN_COLOR_BORDER);
-      btn->SetMustReDraw(true);
-      GEN_USERINTERFACE.Elements_SetToRedraw(btn, true);
+      if(changed)
+        {
+          btn->SetMustReDraw(true);
+          GEN_USERINTERFACE.Elements_SetToRedraw(btn, true);
+        }
     }
 
   UI_ELEMENT* btnrec = GEN_USERINTERFACE.Element_Get(NL("btn_record"), UI_ELEMENT_TYPE_BUTTON);
   if(btnrec)
     {
+      bool hover = btnrec->IsPreSelect();
+      if(hover) hover_mask |= (1u << 31);
+
+      const bool rec_changed = (last_recording < 0) ||
+                               (last_recording != (recording ? 1 : 0)) ||
+                               (last_hover_mask == 0xFFFFFFFFu) ||
+                               (((last_hover_mask >> 31) & 1u) != (hover ? 1u : 0u));
+
       // One animation, two frames (same pattern as checkbox): idle = record.png, recording = stop.svg.
       if(btnrec->GetComposeElements())
         {
@@ -2107,26 +2363,30 @@ bool UI_VIDEO::UI_UpdateTransportChrome()
               UI_ELEMENT_ANIMATION* anim = (UI_ELEMENT_ANIMATION*)child;
               anim->IndexImage_Set(recording ? 1 : 0);
               child->SetVisible(true);
-              GEN_USERINTERFACE.Elements_SetToRedraw(child);
+              if(rec_changed) GEN_USERINTERFACE.Elements_SetToRedraw(child);
             }
         }
 
       if(btnrec->GetBackgroundColor())
         {
-          bool hover = btnrec->IsPreSelect();
-          // Idle = dark red; preselect (and while recording/Detener) = intense red.
-          btnrec->GetBackgroundColor()->SetFromString((hover || recording) ? UI_VIDEO_REC_BTN_COLOR_HOVER
-                                                                          : UI_VIDEO_REC_BTN_COLOR_IDLE);
+          // Grabar (idle) = intense red; Detener (recording) = pale red; hover keeps the same fill.
+          XCHAR* recfill = recording ? UI_VIDEO_REC_BTN_COLOR_STOP : UI_VIDEO_REC_BTN_COLOR_RECORD;
+          btnrec->GetBackgroundColor()->SetFromString(recfill);
           btnrec->GetBackgroundColor()->SetAlpha(255);
           btnrec->SetBackgroundColorSet(true);
           btnrec->SetBorderWidth(1.0);
-          btnrec->SetBorderColorFromString((hover || recording) ? UI_VIDEO_REC_BTN_COLOR_HOVER
-                                                               : UI_VIDEO_BTN_COLOR_BORDER);
-          btnrec->SetMustReDraw(true);
-          GEN_USERINTERFACE.Elements_SetToRedraw(btnrec, true);
+          btnrec->SetBorderColorFromString(hover ? recfill : UI_VIDEO_BTN_COLOR_BORDER);
+          if(rec_changed)
+            {
+              btnrec->SetMustReDraw(true);
+              GEN_USERINTERFACE.Elements_SetToRedraw(btnrec, true);
+            }
         }
+
+      last_recording = recording ? 1 : 0;
     }
 
+  last_hover_mask = hover_mask;
   return true;
 }
 
@@ -2151,6 +2411,7 @@ bool UI_VIDEO::UI_UpdateTimeline()
   FormatTimeMMSS(frame, fps, cur);
   FormatTimeMMSS(nframes ? (nframes - 1) : 0, fps, tot);
 
+  // UI_SetText early-outs when MM:SS strings are unchanged.
   UI_SetText(NL("play_time_cur"), cur.Get());
   UI_SetText(NL("play_time_tot"), tot.Get());
 
@@ -2158,8 +2419,15 @@ bool UI_VIDEO::UI_UpdateTimeline()
     {
       float level = 0.0f;
       if(nframes > 1) level = (100.0f * (float)frame) / (float)(nframes - 1);
-      play_progress->SetLevel(level);
-      GEN_USERINTERFACE.Elements_SetToRedraw(play_progress);
+
+      // M1: progress bar only dirties when the level actually moves.
+      static float last_level = -1.0f;
+      if(last_level < 0.0f || fabsf(last_level - level) > 0.05f)
+        {
+          last_level = level;
+          play_progress->SetLevel(level);
+          GEN_USERINTERFACE.Elements_SetToRedraw(play_progress);
+        }
     }
 
   return true;
@@ -2176,7 +2444,7 @@ bool UI_VIDEO::UI_UpdateTimeline()
 bool UI_VIDEO::UI_UpdateRecordingsRows()
 {
   XSTRING count;
-  count.Format(NL("%u videos"), videofiles.GetSize());
+  count.Format(TL(UI_VIDEO_TRANSLATEID_UI_VIDEO_VIDEOS), videofiles.GetSize());
   UI_SetText(NL("recs_count"), count.Get());
 
   UI_ELEMENT* recslist = GEN_USERINTERFACE.Element_Get(NL("recs_list"), UI_ELEMENT_TYPE_FORM);
@@ -2197,37 +2465,38 @@ bool UI_VIDEO::UI_UpdateRecordingsRows()
       if((XDWORD)c >= nvideos || !videofiles.Get((XDWORD)c))
         {
           // Park unused XML slots inside the viewport. Their authored negative ypos would
-          // otherwise inflate ResolveScrollPolicy's content height (32-slot list → huge empty scroll).
+          // otherwise inflate ResolveScrollPolicy's content height (32-slot list _ huge empty scroll).
+          // M1: dirty only on the visible_hidden transition.
+          const bool was_visible = row->IsVisible();
           row->GetBoundaryLine()->width  = 0.0;
           row->GetBoundaryLine()->height = 0.0;
           row->GetBoundaryLine()->y      = pad;
           row->SetSelected(false);
           row->SetVisible(false);
-          GEN_USERINTERFACE.Elements_SetToRedraw(row);
+          if(was_visible) GEN_USERINTERFACE.Elements_SetToRedraw(row);
           continue;
         }
 
       XSTRING* filename = videofiles.Get((XDWORD)c);
-      XSTRING  fecha;
-      XSTRING  hora;
-      XSTRING  size;
-      ParseVideoFileMeta(filename->Get(), fecha, hora, size);
+      UI_VIDEO_RECMETA* meta = Videos_GetMeta((XDWORD)c);
 
       XSTRING nfecha;  nfecha.Format(NL("rec_%d_fecha"), c);
+      XSTRING ndia;    ndia.Format(NL("rec_%d_dia"), c);
       XSTRING nhora;   nhora.Format(NL("rec_%d_hora"), c);
       XSTRING ndur;    ndur.Format(NL("rec_%d_dur"), c);
       XSTRING nsize;   nsize.Format(NL("rec_%d_size"), c);
       XSTRING nname;   nname.Format(NL("rec_%d_name"), c);
       XSTRING nestado; nestado.Format(NL("rec_%d_estado"), c);
 
-      UI_SetText(nfecha.Get(), fecha.Get());
-      UI_SetText(nhora.Get(), hora.Get());
-      UI_SetText(ndur.Get(), NL("--:--"));
-      UI_SetText(nsize.Get(), size.Get());
-      UI_SetText(nname.Get(), filename->Get());
+      UI_SetText(nfecha.Get(), meta ? meta->fecha.Get() : NL("--/--/----"));
+      UI_SetText(ndia.Get(),   meta ? meta->dia.Get()   : NL("--"));
+      UI_SetText(nhora.Get(),  meta ? meta->hora.Get()  : NL("--:--:--"));
+      UI_SetText(ndur.Get(),   meta ? meta->dur.Get()   : NL("--:--"));
+      UI_SetText(nsize.Get(),  meta ? meta->size.Get()  : NL("--"));
+      UI_SetText(nname.Get(),  filename->Get());
 
       bool selected = ((XDWORD)c == videoselected) && (videoselected < videofiles.GetSize());
-      UI_SetText(nestado.Get(), selected ? NL("Seleccionado") : NL("Disponible"));
+      UI_SetText(nestado.Get(), selected ? TL(UI_VIDEO_TRANSLATEID_UI_VIDEO_SELECCIONADO) : TL(UI_VIDEO_TRANSLATEID_UI_VIDEO_DISPONIBLE));
 
       // Authored width 1344; keep clear of list right edge / panel RoundRect AA.
       double row_w = 1344.0;
@@ -2289,6 +2558,13 @@ bool UI_VIDEO::UI_ApplyRecordingsSelectionChrome()
   XDWORD nvideos = videofiles.GetSize();
   if(nvideos > (XDWORD)UI_VIDEO_REC_ROWS) nvideos = (XDWORD)UI_VIDEO_REC_ROWS;
 
+  // M1: only dirty text cells when select/hover state for that row actually flips.
+  static int last_selected  = -2;
+  static int last_preselect = -2;
+  const bool sel_changed = (last_selected != (int)videoselected) || (last_preselect != recs_preselect);
+  last_selected  = (int)videoselected;
+  last_preselect = recs_preselect;
+
   for(int c=0; c<UI_VIDEO_REC_ROWS; c++)
     {
       UI_ELEMENT* row = rec_rows[c];
@@ -2309,7 +2585,7 @@ bool UI_VIDEO::UI_ApplyRecordingsSelectionChrome()
       row->SetPreSelect(hovered);
 
       // Plates are painted list-relative in UI_PaintRecordingsRowBackgrounds. Keep GEN Option
-      // fill/chrome off — DrawFramedPanelBackground RoundRect and ACTIVE/PRESELECT rings on the
+      // fill/chrome off _ DrawFramedPanelBackground RoundRect and ACTIVE/PRESELECT rings on the
       // button AABB eat panel_recs edges (picos) and bake damage into FormBackdrop on console expand.
       if(row->GetBackgroundColor())
         {
@@ -2321,14 +2597,16 @@ bool UI_VIDEO::UI_ApplyRecordingsSelectionChrome()
       UI_ELEMENT_OPTION* opt = dynamic_cast<UI_ELEMENT_OPTION*>(row);
       if(opt) opt->SetVisibleLimitType(UI_ELEMENT_OPTION_VISIBLE_LIMIT_NONE);
 
-      // Text cells: ink only (no opaque text backdrop) — wash shows through like UI_System nav-label.
-      static XCHAR* cols[] = { NL("fecha"), NL("hora"), NL("dur"), NL("size"), NL("name"), NL("estado") };
+      if(!sel_changed) continue;
+
+      // Text cells: ink only (no opaque text backdrop) _ wash shows through like UI_System nav-label.
+      static XCHAR* cols[] = { NL("fecha"), NL("dia"), NL("hora"), NL("dur"), NL("size"), NL("name"), NL("estado") };
       for(XDWORD i=0; i<(XDWORD)(sizeof(cols)/sizeof(cols[0])); i++)
         {
           XSTRING ncell; ncell.Format(NL("rec_%d_%s"), c, cols[i]);
           UI_ELEMENT_TEXT* cell = (UI_ELEMENT_TEXT*)GEN_USERINTERFACE.Element_Get(ncell.Get(), UI_ELEMENT_TYPE_TEXT);
           if(!cell || !cell->GetColor()) continue;
-          bool is_estado = (i == 5);
+          bool is_estado = (i == 6);
           if(selected)      cell->GetColor()->SetFromString(UI_VIDEO_REC_COLOR_LABEL_SEL);
           else if(is_estado) cell->GetColor()->SetFromString(UI_VIDEO_REC_COLOR_LABEL_IDLE);
           else               cell->GetColor()->SetFromString(NL("236,240,245"));
@@ -2338,7 +2616,7 @@ bool UI_VIDEO::UI_ApplyRecordingsSelectionChrome()
           GEN_USERINTERFACE.Elements_SetToRedraw(cell);
         }
 
-      // Do not force Option redraw — avoid GEN RoundRect plates; text cells carry the dirty flag.
+      // Do not force Option redraw _ avoid GEN RoundRect plates; text cells carry the dirty flag.
     }
 
   return true;
@@ -2348,7 +2626,7 @@ bool UI_VIDEO::UI_ApplyRecordingsSelectionChrome()
 /**-------------------------------------------------------------------------------------------------------------------
 *
 * @fn         bool UI_VIDEO::UI_PaintRecordingsRowBackgrounds(GRP2DCANVAS* canvas)
-* @brief      Paints list row plates (select/idle) under text — backup when Option draw skips fill.
+* @brief      Paints list row plates (select/idle) under text _ backup when Option draw skips fill.
 * @ingroup    EXAMPLES
 *
 *---------------------------------------------------------------------------------------------------------------------*/
@@ -2386,6 +2664,7 @@ bool UI_VIDEO::UI_PaintRecordingsRowBackgrounds(GRP2DCANVAS* canvas)
   canvas->GetClipBox(clip_saved);
   canvas->SetClipBox(list_x + 1.0, list_y - 1.0, list_x + list_w - 1.0, list_top + 1.0);
 
+  GRP2DCOLOR_RGBA8 fill_idle(32, 38, 48, 255);      // color_panel _ wipe under glyphs every frame
   GRP2DCOLOR_RGBA8 fill_hover(40, 52, 72, 255);     // UI_System :hover wash (opaque for list)
   GRP2DCOLOR_RGBA8 fill_sel(33, 58, 105, 255);       // UI_System --nav-band
   GRP2DCOLOR_RGBA8 accent(56, 139, 253, 255);        // UI_System --nav-accent left bar
@@ -2398,8 +2677,6 @@ bool UI_VIDEO::UI_PaintRecordingsRowBackgrounds(GRP2DCANVAS* canvas)
 
       bool selected = ((XDWORD)c == videoselected);
       bool hovered  = (c == recs_preselect) && !selected;
-      // Idle matches color_panel — skip fill (avoids RoundRect AA stacking on every row).
-      if(!selected && !hovered) continue;
 
       double h = (double)UI_VIDEO_REC_ROW_HEIGHT;
       double x = 0.0;
@@ -2411,12 +2688,15 @@ bool UI_VIDEO::UI_PaintRecordingsRowBackgrounds(GRP2DCANVAS* canvas)
       if(!UI_RecsRowIntersectsList(top, y, list_top, list_y))
         continue;
 
-      GRP2DCOLOR_RGBA8* fill = selected ? &fill_sel : &fill_hover;
+      // Always fill: text is force-redrawn after this pass; skipping idle left old glyphs under new ink.
+      GRP2DCOLOR_RGBA8* fill = &fill_idle;
+      if(selected)      fill = &fill_sel;
+      else if(hovered)  fill = &fill_hover;
 
       canvas->SetFillColor(fill);
       canvas->SetLineColor(&line_none);
       canvas->SetLineWidth(0.0f);
-      // Sharp rect — RoundRect AA on the plate right edge was leaving picos on panel_recs.
+      // Sharp rect _ RoundRect AA on the plate right edge was leaving picos on panel_recs.
       canvas->Rectangle(x, y, x + w, top, true);
 
       // 4px left accent bar like form.nav-row:selected .nav-accent-mark
@@ -2543,7 +2823,7 @@ bool UI_VIDEO::UI_ApplyEnlargeLayout()
   UI_ELEMENT* recspanel = GEN_USERINTERFACE.Element_Get(NL("panel_recs"), UI_ELEMENT_TYPE_FORM);
   UI_ELEMENT* footer    = GEN_USERINTERFACE.Element_Get(NL("footer_bar"), UI_ELEMENT_TYPE_FORM);
 
-  // Full band under custom chrome → layout bottom. Return button floats on top of the image.
+  // Full band under custom chrome _ layout bottom. Return button floats on top of the image.
   const double content_x = 0.0;
   const double content_w = (double)UI_VIDEO_LAYOUT_WIDTH;
   const double content_top = (double)UI_VIDEO_CONTENT_TOP;
@@ -2565,6 +2845,7 @@ bool UI_VIDEO::UI_ApplyEnlargeLayout()
   hide_el(NL("recs_title"));
   hide_el(NL("recs_count"));
   hide_el(NL("col_h_fecha"));
+  hide_el(NL("col_h_dia"));
   hide_el(NL("col_h_hora"));
   hide_el(NL("col_h_dur"));
   hide_el(NL("col_h_size"));
@@ -2599,7 +2880,7 @@ bool UI_VIDEO::UI_ApplyEnlargeLayout()
       panel->SetRoundRect(0);
       if(panel->GetBackgroundColor())
         {
-          // Same as layout background — no framed “card” around the image.
+          // Same as layout background _ no framed _card_ around the image.
           panel->GetBackgroundColor()->SetFromString(NL("21,26,33"));
           panel->GetBackgroundColor()->SetAlpha(255);
           panel->SetBackgroundColorSet(true);
@@ -2778,7 +3059,7 @@ bool UI_VIDEO::UI_RestoreNormalLayout()
       NL("btn_prev"), NL("btn_rewind"), NL("btn_play"), NL("btn_stop"),
       NL("btn_forward"), NL("btn_next"), NL("btn_fullscreen"),
       NL("recs_title"), NL("recs_count"), NL("recs_list"),
-      NL("col_h_fecha"), NL("col_h_hora"), NL("col_h_dur"),
+      NL("col_h_fecha"), NL("col_h_dia"), NL("col_h_hora"), NL("col_h_dur"),
       NL("col_h_size"), NL("col_h_name"), NL("col_h_estado")
     };
   for(XDWORD c=0; c<(XDWORD)(sizeof(show_again)/sizeof(show_again[0])); c++)
@@ -3045,35 +3326,83 @@ bool UI_VIDEO::BlitScaled(GRP2DCANVAS* canvas, UI_ELEMENT* target, GRPBITMAP* so
       if(dh >= box_h - 2) dh = box_h;
     }
 
-  if(scaledcache) GRPFACTORY::GetInstance().DeleteBitmap(scaledcache);
-  scaledcache = GRPFACTORY::GetInstance().CreateBitmap(src_w, src_h, source->GetMode());
-  if(!scaledcache) return false;
-  if(!scaledcache->CopyFrom(source)) return false;
-  if(!scaledcache->Scale(dw, dh)) return false;
+  const int out_w = (cover && (dw != box_w || dh != box_h)) ? box_w : dw;
+  const int out_h = (cover && (dw != box_w || dh != box_h)) ? box_h : dh;
 
-  // Cover: center-crop to the slot. Base GRPBITMAP::Crop is a stub — use GetSubBitmap
-  // (implemented on the pixel-format buffer) then blit an exact box_w x box_h plate.
-  // Direct canvas blit ignores element overflow:hidden, so oversized blit left letterbox
-  // artifacts when the plate was still contain-sized from a prior frame.
-  if(cover && (dw != box_w || dh != box_h))
+  // H3: reuse scaled plate when camera sequence + geometry unchanged (frozen/idle ticks).
+  const bool cache_ok = scaledcache &&
+                        (cam_blit_cache_seq == cameralastseq) &&
+                        (cam_blit_cache_box_w == box_w) &&
+                        (cam_blit_cache_box_h == box_h) &&
+                        (cam_blit_cache_src_w == src_w) &&
+                        (cam_blit_cache_src_h == src_h) &&
+                        (cam_blit_cache_cover == cover) &&
+                        ((int)scaledcache->GetWidth() == out_w) &&
+                        ((int)scaledcache->GetHeight() == out_h);
+
+  if(!cache_ok)
     {
-      const int crop_x = (dw - box_w) / 2;
-      const int crop_y = (dh - box_h) / 2;
-      GRPRECTINT crop(crop_x, crop_y, crop_x + box_w, crop_y + box_h);
-      GRPBITMAP* sub = scaledcache->GetSubBitmap(crop);
-      if(sub)
+      if(scaledcache) GRPFACTORY::GetInstance().DeleteBitmap(scaledcache);
+      scaledcache = NULL;
+
+      // H2 path: allocate at output size and ScaleCopyFrom (fast NN). Cover crops after scale-up.
+      if(cover && (dw != box_w || dh != box_h))
         {
-          GRPFACTORY::GetInstance().DeleteBitmap(scaledcache);
+          GRPBITMAP* oversized = GRPFACTORY::GetInstance().CreateBitmap(dw, dh, source->GetMode(), source->IsBufferInverse());
+          if(!oversized) return false;
+          if(!oversized->ScaleCopyFrom(source))
+            {
+              // Legacy fallback
+              GRPFACTORY::GetInstance().DeleteBitmap(oversized);
+              oversized = GRPFACTORY::GetInstance().CreateBitmap(src_w, src_h, source->GetMode(), source->IsBufferInverse());
+              if(!oversized) return false;
+              if(!oversized->CopyFrom(source) || !oversized->Scale(dw, dh))
+                {
+                  GRPFACTORY::GetInstance().DeleteBitmap(oversized);
+                  return false;
+                }
+            }
+
+          const int crop_x = (dw - box_w) / 2;
+          const int crop_y = (dh - box_h) / 2;
+          GRPRECTINT crop(crop_x, crop_y, crop_x + box_w, crop_y + box_h);
+          GRPBITMAP* sub = oversized->GetSubBitmap(crop);
+          GRPFACTORY::GetInstance().DeleteBitmap(oversized);
+          if(!sub) return false;
           scaledcache = sub;
           dw = box_w;
           dh = box_h;
         }
+       else
+        {
+          scaledcache = GRPFACTORY::GetInstance().CreateBitmap(dw, dh, source->GetMode(), source->IsBufferInverse());
+          if(!scaledcache) return false;
+          if(!scaledcache->ScaleCopyFrom(source))
+            {
+              GRPFACTORY::GetInstance().DeleteBitmap(scaledcache);
+              scaledcache = GRPFACTORY::GetInstance().CreateBitmap(src_w, src_h, source->GetMode(), source->IsBufferInverse());
+              if(!scaledcache) return false;
+              if(!scaledcache->CopyFrom(source) || !scaledcache->Scale(dw, dh))
+                {
+                  GRPFACTORY::GetInstance().DeleteBitmap(scaledcache);
+                  scaledcache = NULL;
+                  return false;
+                }
+            }
+        }
+
+      cam_blit_cache_seq   = cameralastseq;
+      cam_blit_cache_box_w = box_w;
+      cam_blit_cache_box_h = box_h;
+      cam_blit_cache_src_w = src_w;
+      cam_blit_cache_src_h = src_h;
+      cam_blit_cache_cover = cover;
     }
 
   const int plate_x = (int)floor(target->GetXPosition() + 0.5);
   const int plate_y = (int)floor(target->GetYPosition() + 0.5);
   const int ix = plate_x;
-  const int iy = plate_y - ((cover) ? box_h : dh);
+  const int iy = plate_y - ((cover) ? box_h : (int)scaledcache->GetHeight());
 
   XRECT clip_saved;
   canvas->GetClipBox(clip_saved);
@@ -3129,6 +3458,9 @@ bool UI_VIDEO::DrawFrame()
   #ifdef DEBUG_ACTIVE
   canvas->ReleaseDrawFramerate();
   #endif
+
+  // H4: per-frame blit flag _ Draw_Video sets it only when the plate is actually redrawn.
+  if(preview_playback) preview_playback->ClearDrewThisFrame();
 
   UI_UpdateStatus();
   UI_UpdateTimeline();
@@ -3232,7 +3564,7 @@ bool UI_VIDEO::DrawFrame()
 
   // Same compose path as UI_System: restore rebuild areas, then paint dirty UI.
   // Buttons with roundrect/border now use DrawFramedPanelBackground via DrawBackgroundColor
-  // (GEN) — no UI_Video overpaint needed for transport frames.
+  // (GEN) _ no UI_Video overpaint needed for transport frames.
   canvas->RebuildAllAreas();
   GEN_USERINTERFACE.Elements_RebuildDrawAreas();
   GEN_USERINTERFACE.Update();
@@ -3337,7 +3669,7 @@ bool UI_VIDEO::DrawFrame()
 
   // Camera blit after UI (playback is drawn by UI_ELEMENT_VIDEO inside Update).
   // Cameras + resolution combos open upward over cam_preview. Blitting every frame
-  // after Update would erase the dropdown plate — skip the blit while either is open,
+  // after Update would erase the dropdown plate _ skip the blit while either is open,
   // but keep the stall watchdog alive so HotplugUpdate does not spam close/reopen.
   const bool cameras_menu_open = (combo_cameras && combo_cameras->IsMenuVisible()) ||
                                  (combo_cam_res && combo_cam_res->IsMenuVisible());
@@ -3374,8 +3706,9 @@ bool UI_VIDEO::DrawFrame()
         }
       if(enlarge_mode != UI_VIDEO_ENLARGE_PLAYBACK)
         {
+          // Camera blit is direct to canvas (not Draw_Video). No per-frame SetToRedraw _
+          // that was cascading rebuild/overlap work every tick (same class of cost as H4).
           Camera_UpdatePreview(canvas);
-          if(preview_camera) GEN_USERINTERFACE.Elements_SetToRedraw(preview_camera, true);
         }
       if(camera_menu_cleanup_frames > 0) camera_menu_cleanup_frames--;
     }
@@ -3404,7 +3737,7 @@ bool UI_VIDEO::DrawFrame()
   // Keep the return button above the maximized blit every frame.
   if(enlarge_mode != UI_VIDEO_ENLARGE_NONE && btn_view_exit && btn_view_exit->IsVisible() && btn_view_exit->GetBoundaryLine())
     {
-      // Hide the XML animation child — CalculePosition/Draw_Animation often clips or
+      // Hide the XML animation child _ CalculePosition/Draw_Animation often clips or
       // misplaces it. Paint the button face, then blit a cached 24x24 glyph centered.
       UI_ELEMENT* ic = GEN_USERINTERFACE.Element_Get(NL("ic_view_exit"), UI_ELEMENT_TYPE_ANIMATION);
       if(ic) ic->SetVisible(false);
@@ -3423,7 +3756,7 @@ bool UI_VIDEO::DrawFrame()
       const double ih = 24.0;
       GRPPROPERTYMODE mode = canvas->GetMode();
       if(mode == GRPPROPERTYMODE_XX_UNKNOWN) mode = GRPPROPERTYMODE_32_RGBA_8888;
-      // Versioned cache key — forces reload when the PNG asset is replaced.
+      // Versioned cache key _ forces reload when the PNG asset is replaced.
       UI_ANIMATION* glyph = GEN_USERINTERFACE.GetOrAddAnimationCache(UI_SKIN_DRAWMODE_CANVAS, mode, NL("ui_video_return_back_v3"),
                                                                      NL("icons/return_back.png"), canvas, iw, ih);
       if(glyph && glyph->GetBitmap())
@@ -3432,7 +3765,7 @@ bool UI_VIDEO::DrawFrame()
           // Integer pixel align; same top-left origin as UI_SKINCANVAS::Draw_Image.
           const double gx = floor(exit_x + (exit_w - (double)bm->GetWidth())  * 0.5 + 0.5);
           const double gy = floor(exit_y - (exit_h + (double)bm->GetHeight()) * 0.5 + 0.5);
-          // Face Draw may leave a tight clip — open to the button plate so the glyph is complete.
+          // Face Draw may leave a tight clip _ open to the button plate so the glyph is complete.
           XRECT clip_saved;
           canvas->GetClipBox(clip_saved);
           canvas->SetClipBox(exit_x, exit_y, exit_x + exit_w, exit_y - exit_h);
@@ -3455,7 +3788,7 @@ bool UI_VIDEO::DrawFrame()
 
   #ifdef DEBUG_ACTIVE
   // Bottom-right, same contract as XTraceMonitor (auto X + baseline near foot).
-  // Hide while enlarged — only chrome + image + return should remain.
+  // Hide while enlarged _ only chrome + image + return should remain.
   if(enlarge_mode == UI_VIDEO_ENLARGE_NONE)
     {
       canvas->DrawFramerate(screen, GRP2DCANVASTYPE_DRAWFRAMERATE_ADJUSTSCREEN, (double)(screen->GetHeight() - 7));
@@ -3504,7 +3837,7 @@ bool UI_VIDEO::Camera_SyncDeviceList(bool* listchanged)
   bool changed = fingerprint.Compare(camera_list_fingerprint.Get()) != 0;
   if(!changed && !camera_combo_refresh_pending) return true;
 
-  // Dropdown open: never CloseMenu/ClearItems here — hotplug Search() can flap the fingerprint
+  // Dropdown open: never CloseMenu/ClearItems here _ hotplug Search() can flap the fingerprint
   // and would dismiss mid-pick ("USB no cambia") leaving FlushClearPending "rastros".
   if(combo_cameras && combo_cameras->IsMenuVisible())
     {
@@ -3534,7 +3867,7 @@ bool UI_VIDEO::Camera_SyncDeviceList(bool* listchanged)
           XSTRING display = (*device->GetName());
           if(display.IsEmpty()) display = (*device->GetID());
 
-          // Always number rows when more than one device — duplicate friendly names are common
+          // Always number rows when more than one device _ duplicate friendly names are common
           // ("USB Camera") and even distinct names benefit from a stable ordinal in the combo.
           if(n > 1)
             {
@@ -3545,9 +3878,7 @@ bool UI_VIDEO::Camera_SyncDeviceList(bool* listchanged)
 
           combo_cameras->AddItem(display, (*device->GetID()));
 
-          XSTRING log;
-          log.Format(NL("Camara detectada: %s"), display.Get());
-          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, log.Get());
+                    UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, UI_VIDEO_TRANSLATEID_UI_VIDEO_CAMARA_DETECTADA, display.Get());
         }
 
       if(n > 0)
@@ -3556,7 +3887,7 @@ bool UI_VIDEO::Camera_SyncDeviceList(bool* listchanged)
         }
        else
         {
-          if(combo_cameras->GetText()) combo_cameras->GetText()->Set(NL("(no cameras)"));
+          if(combo_cameras->GetText()) combo_cameras->GetText()->Set(TL(UI_VIDEO_TRANSLATEID_UI_VIDEO_NO_CAMERAS));
           cameraselectedid.Empty();
           cameraselectedname.Empty();
         }
@@ -3581,7 +3912,7 @@ bool UI_VIDEO::Camera_SyncDeviceList(bool* listchanged)
             }
         }
 
-      // Chevron dim / drop hit depends on item count — force a redraw of the field chrome.
+      // Chevron dim / drop hit depends on item count _ force a redraw of the field chrome.
       GEN_USERINTERFACE.Elements_SetToRedraw(combo_cameras, true);
     }
 
@@ -3796,9 +4127,7 @@ bool UI_VIDEO::Camera_HotplugUpdate()
           // Same device still listed: try reopen (transient stall).
           if(Camera_OpenSelected())
             {
-              XSTRING msg;
-              msg.Format(NL("Camara reconectada: %s"), cameraselectedname.IsEmpty() ? cameraselectedid.Get() : cameraselectedname.Get());
-              UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
+                            UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, UI_VIDEO_TRANSLATEID_UI_VIDEO_CAMARA_RECONECTADA, cameraselectedname.IsEmpty() ? cameraselectedid.Get() : cameraselectedname.Get());
               return true;
             }
         }
@@ -3808,15 +4137,10 @@ bool UI_VIDEO::Camera_HotplugUpdate()
         {
           if(n > 0 && Camera_PickFallbackDevice() && Camera_OpenSelected())
             {
-              XSTRING msg;
-              msg.Format(NL("Camara cambiada: %s"), cameraselectedname.IsEmpty() ? cameraselectedid.Get() : cameraselectedname.Get());
+              XCHAR* newname = cameraselectedname.IsEmpty() ? cameraselectedid.Get() : cameraselectedname.Get();
               if(!oldname.IsEmpty())
-                {
-                  XSTRING more;
-                  more.Format(NL(" (antes %s)"), oldname.Get());
-                  msg.Add(more);
-                }
-              UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
+                    UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, UI_VIDEO_TRANSLATEID_UI_VIDEO_CAMARA_CAMBIADA, newname, oldname.Get());
+               else UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, UI_VIDEO_TRANSLATEID_UI_VIDEO_CAMARA_CAMBIADA, newname);
               return true;
             }
         }
@@ -3825,12 +4149,12 @@ bool UI_VIDEO::Camera_HotplugUpdate()
         {
           cameraselectedid.Empty();
           cameraselectedname.Empty();
-          if(combo_cameras && combo_cameras->GetText()) combo_cameras->GetText()->Set(NL("(no cameras)"));
-          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("Camara desconectada"));
+          if(combo_cameras && combo_cameras->GetText()) combo_cameras->GetText()->Set(TL(UI_VIDEO_TRANSLATEID_UI_VIDEO_NO_CAMERAS));
+          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, UI_VIDEO_TRANSLATEID_UI_VIDEO_CAMARA_DESCONECTADA_2);
         }
        else
         {
-          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("No se pudo reabrir la camara seleccionada"));
+          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, UI_VIDEO_TRANSLATEID_UI_VIDEO_NO_SE_PUDO_REABRIR_LA_CAMARA_SELECCIONADA);
         }
       return true;
     }
@@ -3845,18 +4169,14 @@ bool UI_VIDEO::Camera_HotplugUpdate()
     {
       if(Camera_OpenSelected())
         {
-          XSTRING msg;
-          msg.Format(NL("Camara conectada: %s"), cameraselectedname.IsEmpty() ? cameraselectedid.Get() : cameraselectedname.Get());
-          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
+                    UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, UI_VIDEO_TRANSLATEID_UI_VIDEO_CAMARA_CONECTADA_2, cameraselectedname.IsEmpty() ? cameraselectedid.Get() : cameraselectedname.Get());
           return true;
         }
 
-      // Listed but failed to open — try any other device once (unless the user just picked one).
+      // Listed but failed to open _ try any other device once (unless the user just picked one).
       if(!camera_user_selected && Camera_PickFallbackDevice() && Camera_OpenSelected())
         {
-          XSTRING msg;
-          msg.Format(NL("Camara conectada: %s"), cameraselectedname.IsEmpty() ? cameraselectedid.Get() : cameraselectedname.Get());
-          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
+                    UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, UI_VIDEO_TRANSLATEID_UI_VIDEO_CAMARA_CONECTADA_2, cameraselectedname.IsEmpty() ? cameraselectedid.Get() : cameraselectedname.Get());
           return true;
         }
 
@@ -3865,7 +4185,7 @@ bool UI_VIDEO::Camera_HotplugUpdate()
           Camera_Close();
           if(combo_cameras && combo_cameras->GetText() && n == 0)
             {
-              combo_cameras->GetText()->Set(NL("(no cameras)"));
+              combo_cameras->GetText()->Set(TL(UI_VIDEO_TRANSLATEID_UI_VIDEO_NO_CAMERAS));
             }
         }
     }
@@ -3921,7 +4241,7 @@ bool UI_VIDEO::Camera_Enum()
 
   if(combo_cameras && combo_cameras->GetText())
     {
-      combo_cameras->GetText()->Set(NL("(camera feature off)"));
+      combo_cameras->GetText()->Set(TL(UI_VIDEO_TRANSLATEID_UI_VIDEO_CAMERA_FEATURE_OFF));
     }
 
   return false;
@@ -3943,7 +4263,7 @@ bool UI_VIDEO::Camera_ApplyPickedComboItem()
 
   if(!combo_cameras) return false;
 
-  // Prefer menu index → item value (stable symlink). Never match by display
+  // Prefer menu index _ item value (stable symlink). Never match by display
   // label ("USB Camera (1)") against raw device names ("USB Camera").
   cameraselectedid.Empty();
   cameraselectedname.Empty();
@@ -3978,13 +4298,11 @@ bool UI_VIDEO::Camera_ApplyPickedComboItem()
   XSTRING before = cameraselectedid;
   if(!Camera_OpenSelected())
     {
-      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("No se pudo abrir la camara seleccionada"));
+      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, UI_VIDEO_TRANSLATEID_UI_VIDEO_NO_SE_PUDO_ABRIR_LA_CAMARA_SELECCIONADA);
       return false;
     }
 
-  XSTRING msg;
-  msg.Format(NL("Camara seleccionada: %s"), cameraselectedname.IsEmpty() ? before.Get() : cameraselectedname.Get());
-  UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
+    UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, UI_VIDEO_TRANSLATEID_UI_VIDEO_CAMARA_SELECCIONADA, cameraselectedname.IsEmpty() ? before.Get() : cameraselectedname.Get());
   return true;
 
   #else
@@ -4100,29 +4418,43 @@ bool UI_VIDEO::Camera_OpenSelected()
   bool snapped_native = false;
   for(int open_try = 0; open_try < 2; open_try++)
     {
-      DIOCAMERACONFIG config;
-      config.SetType(DIOCAMERA_TYPE_USB_WEB);
-      (*config.GetDeviceID()) = cameraselectedid;
-      config.SetWidth(Camera_GetCaptureWidth());
-      config.SetHeight(Camera_GetCaptureHeight());
-      config.SetFPS(Camera_GetCaptureFPS());
-      config.SetPixelFormat(DIOCAMERA_PIXELFORMAT_RGB24);
+      // Owned for the life of `camera`: CreateCamera/SetConfig store a non-owning pointer.
+      cameraconfig = GEN_NEW DIOCAMERACONFIG();
+      if(!cameraconfig) return false;
 
-      camera = GEN_DIOFACTORY.CreateCamera(&config);
-      if(!camera) return false;
+      cameraconfig->SetType(DIOCAMERA_TYPE_USB_WEB);
+      (*cameraconfig->GetDeviceID()) = cameraselectedid;
+      cameraconfig->SetWidth(Camera_GetCaptureWidth());
+      cameraconfig->SetHeight(Camera_GetCaptureHeight());
+      cameraconfig->SetFPS(Camera_GetCaptureFPS());
+      cameraconfig->SetPixelFormat(DIOCAMERA_PIXELFORMAT_RGB24);
+
+      camera = GEN_DIOFACTORY.CreateCamera(cameraconfig);
+      if(!camera)
+        {
+          GEN_DELETE cameraconfig;
+          cameraconfig = NULL;
+          return false;
+        }
 
       if(!camera->Ini())
         {
+          camera->SetConfig(NULL);
           GEN_DIOFACTORY.DeleteCamera(camera);
           camera = NULL;
+          GEN_DELETE cameraconfig;
+          cameraconfig = NULL;
           return false;
         }
 
       if(!camera->Activate())
         {
           camera->End();
+          camera->SetConfig(NULL);
           GEN_DIOFACTORY.DeleteCamera(camera);
           camera = NULL;
+          GEN_DELETE cameraconfig;
+          cameraconfig = NULL;
           return false;
         }
 
@@ -4148,9 +4480,7 @@ bool UI_VIDEO::Camera_OpenSelected()
               XSTRING got;
               Camera_FormatResolutionLabel(requested_w, requested_h, want);
               Camera_FormatResolutionLabel(camerawidth, cameraheight, got);
-              XSTRING warn;
-              warn.Format(NL("MF negoció %s (pedido %s)."), got.Get(), want.Get());
-              UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_PURPLE, warn.Get());
+                            UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_PURPLE, UI_VIDEO_TRANSLATEID_UI_VIDEO_MF_NEGOCI_PEDIDO, got.Get(), want.Get());
             }
         }
        else
@@ -4218,10 +4548,13 @@ bool UI_VIDEO::Camera_OpenSelected()
 
   {
     XSTRING rlabel;
+    XSTRING fps_s;
+    XSTRING orient_s;
     Camera_FormatResolutionLabel(camerawidth, cameraheight, rlabel);
-    XSTRING msg;
-    msg.Format(NL("Camara abierta (%s, %u FPS, orient %d deg)."), rlabel.Get(), Camera_GetCaptureFPS(), camera_orient_ccw);
-    UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
+    fps_s.Format(NL("%u"), Camera_GetCaptureFPS());
+    orient_s.Format(NL("%d"), camera_orient_ccw);
+    UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, UI_VIDEO_TRANSLATEID_UI_VIDEO_CAMARA_ABIERTA_FPS_ORIENT_DEG,
+                  rlabel.Get(), fps_s.Get(), orient_s.Get());
   }
 
   Camera_MarkFrameAlive();
@@ -4278,8 +4611,16 @@ bool UI_VIDEO::Camera_Close()
     {
       if(camera->IsActive()) camera->Deactivate();
       camera->End();
+      // Drop config pointer before freeing owned cameraconfig (SetConfig is non-owning).
+      camera->SetConfig(NULL);
       GEN_DIOFACTORY.DeleteCamera(camera);
       camera = NULL;
+    }
+
+  if(cameraconfig)
+    {
+      GEN_DELETE cameraconfig;
+      cameraconfig = NULL;
     }
 
   if(camerabmp)
@@ -4294,7 +4635,13 @@ bool UI_VIDEO::Camera_Close()
       camerapreviewbmp = NULL;
     }
 
-  cameralastseq = 0;
+  cameralastseq        = 0;
+  cam_blit_cache_seq   = (XQWORD)-1;
+  cam_blit_cache_box_w = 0;
+  cam_blit_cache_box_h = 0;
+  cam_blit_cache_src_w = 0;
+  cam_blit_cache_src_h = 0;
+  cam_blit_cache_cover = false;
 
   return true;
 
@@ -4342,7 +4689,7 @@ bool UI_VIDEO::Camera_LoadFrameBitmap(DIOCAMERAFRAME& frame)
   const XDWORD dststride = dw * 3;
   const XDWORD dstsize   = dststride * dh;
 
-  // Top-down RGB ↔ isbufferinverse=true (positive stride). Keeps PutBitmap and FFmpeg aligned.
+  // Top-down RGB _ isbufferinverse=true (positive stride). Keeps PutBitmap and FFmpeg aligned.
   if(!camerabmp || (XDWORD)camerabmp->GetWidth() != dw || (XDWORD)camerabmp->GetHeight() != dh || !camerabmp->IsBufferInverse())
     {
       if(camerabmp) GRPFACTORY::GetInstance().DeleteBitmap(camerabmp);
@@ -4516,7 +4863,7 @@ bool UI_VIDEO::Camera_FormatResolutionLabel(XDWORD width, XDWORD height, XSTRING
 /**-------------------------------------------------------------------------------------------------------------------
 *
 * @fn         bool UI_VIDEO::Camera_CollectResolutions(XVECTOR<DIOCAMERARESOLUTION*>& resolutions)
-* @brief      Resolutions for the UI combo. Native modes (≥640x480); if [capture]
+* @brief      Resolutions for the UI combo. Native modes (_640x480); if [capture]
 *             allresolutions=yes, also merges common presets (ini-only, startup).
 * @ingroup    EXAMPLES
 *
@@ -4663,7 +5010,7 @@ bool UI_VIDEO::Camera_UpdateCaptureChrome()
   set_btn_tx(NL("btn_cam_fps"), fpslabel.Get());
 
   XSTRING rotlabel;
-  rotlabel.Format(NL("%d°"), camera_orient_ccw);
+  rotlabel.Format(NL("%d\u00B0"), camera_orient_ccw);
   set_btn_tx(NL("btn_cam_rot"), rotlabel.Get());
 
   return true;
@@ -4673,7 +5020,7 @@ bool UI_VIDEO::Camera_UpdateCaptureChrome()
 /**-------------------------------------------------------------------------------------------------------------------
 *
 * @fn         bool UI_VIDEO::Camera_RefreshResolutionCombo()
-* @brief      Fills combo_cam_res with native modes. Arrow hidden automatically if ≤1 item.
+* @brief      Fills combo_cam_res with native modes. Arrow hidden automatically if _1 item.
 * @ingroup    EXAMPLES
 *
 *---------------------------------------------------------------------------------------------------------------------*/
@@ -4746,7 +5093,7 @@ bool UI_VIDEO::Camera_ApplyPickedResolution()
 
   if(recording)
     {
-      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("Deten la grabacion para cambiar resolucion."));
+      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, UI_VIDEO_TRANSLATEID_UI_VIDEO_DETEN_LA_GRABACION_PARA_CAMBIAR_RESOLUCION);
       Camera_RefreshResolutionCombo();
       return false;
     }
@@ -4770,12 +5117,12 @@ bool UI_VIDEO::Camera_ApplyPickedResolution()
       if(sp > 0) head.DeleteCharactersToEnd((XDWORD)sp);
       if(!head.UnFormat(NL("%ux%u"), &w, &h) || !w || !h)
         {
-          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("Resolucion invalida en el combo."));
+          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, UI_VIDEO_TRANSLATEID_UI_VIDEO_RESOLUCION_INVALIDA_EN_EL_COMBO);
           return false;
         }
     }
 
-  // Compare against the live stream too — CFG/camerawidth can already match the pick
+  // Compare against the live stream too _ CFG/camerawidth can already match the pick
   // after a failed reopen, and the old "same WxH" early-out left MF on the previous mode.
   XDWORD live_w = 0;
   XDWORD live_h = 0;
@@ -4802,9 +5149,7 @@ bool UI_VIDEO::Camera_ApplyPickedResolution()
 
   XSTRING label;
   Camera_FormatResolutionLabel(w, h, label);
-  XSTRING msg;
-  msg.Format(NL("Resolucion captura: %s"), label.Get());
-  UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
+    UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, UI_VIDEO_TRANSLATEID_UI_VIDEO_RESOLUCION_CAPTURA, label.Get());
 
   // Always tear down + reopen when a device is selected so MF rebinds the native mode.
   if(!cameraselectedid.IsEmpty())
@@ -4812,7 +5157,7 @@ bool UI_VIDEO::Camera_ApplyPickedResolution()
       Camera_Close();
       if(!Camera_OpenSelected())
         {
-          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("No se pudo reaperturar la camara con esa resolucion."));
+          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, UI_VIDEO_TRANSLATEID_UI_VIDEO_NO_SE_PUDO_REAPERTURAR_LA_CAMARA_CON_ESA_RESOLUC);
           Camera_RefreshResolutionCombo();
           Camera_UpdateCaptureChrome();
           return false;
@@ -4831,7 +5176,7 @@ bool UI_VIDEO::Camera_ApplyPickedResolution()
 /**-------------------------------------------------------------------------------------------------------------------
 *
 * @fn         bool UI_VIDEO::Camera_CycleFPS()
-* @brief      Cycles capture FPS 10→15→20→25→30→10. Persists [capture]; reopens camera if idle.
+* @brief      Cycles capture FPS 10_15_20_25_30_10. Persists [capture]; reopens camera if idle.
 * @ingroup    EXAMPLES
 *
 *---------------------------------------------------------------------------------------------------------------------*/
@@ -4839,7 +5184,7 @@ bool UI_VIDEO::Camera_CycleFPS()
 {
   if(recording)
     {
-      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("Deten la grabacion para cambiar FPS."));
+      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, UI_VIDEO_TRANSLATEID_UI_VIDEO_DETEN_LA_GRABACION_PARA_CAMBIAR_FPS);
       return false;
     }
 
@@ -4849,9 +5194,11 @@ bool UI_VIDEO::Camera_CycleFPS()
   Camera_PersistCaptureCFG();
   Camera_UpdateCaptureChrome();
 
-  XSTRING msg;
-  msg.Format(NL("FPS captura: %u"), Camera_GetCaptureFPS());
-  UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
+  {
+    XSTRING fps_s;
+    fps_s.Format(NL("%u"), Camera_GetCaptureFPS());
+    UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, UI_VIDEO_TRANSLATEID_UI_VIDEO_FPS_CAPTURA, fps_s.Get());
+  }
 
   // Force re-open so MF picks the new frame rate (OpenSelected short-circuits same device).
   if(camera && camera->IsActive() && !cameraselectedid.IsEmpty())
@@ -4867,7 +5214,7 @@ bool UI_VIDEO::Camera_CycleFPS()
 /**-------------------------------------------------------------------------------------------------------------------
 *
 * @fn         bool UI_VIDEO::Camera_CycleOrientation()
-* @brief      Cycles shared capture orientation 0→90→180→270 (CCW). 0° = landscape. Persists [capture].
+* @brief      Cycles shared capture orientation 0_90_180_270 (CCW). 0_ = landscape. Persists [capture].
 * @ingroup    EXAMPLES
 *
 *---------------------------------------------------------------------------------------------------------------------*/
@@ -4880,9 +5227,11 @@ bool UI_VIDEO::Camera_CycleOrientation()
   Camera_PersistCaptureCFG();
   Camera_UpdateCaptureChrome();
 
-  XSTRING msg;
-  msg.Format(NL("Orientacion captura: %d deg (CCW)"), camera_orient_ccw);
-  UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
+  {
+    XSTRING orient_s;
+    orient_s.Format(NL("%d"), camera_orient_ccw);
+    UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, UI_VIDEO_TRANSLATEID_UI_VIDEO_ORIENTACION_CAPTURA_DEG_CCW, orient_s.Get());
+  }
   return true;
 }
 
@@ -5026,7 +5375,7 @@ bool UI_VIDEO::Camera_StartRecord()
   const XDWORD enc_h = (XDWORD)camerabmp->GetHeight();
   if(!enc_w || !enc_h || (enc_w & 1u) || (enc_h & 1u))
     {
-      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("Resolucion de grabacion invalida (se requieren dimensiones pares)."));
+      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, UI_VIDEO_TRANSLATEID_UI_VIDEO_RESOLUCION_DE_GRABACION_INVALIDA_SE_REQUIEREN_DI);
       return false;
     }
 
@@ -5038,19 +5387,59 @@ bool UI_VIDEO::Camera_StartRecord()
   props.quality   = 75;
   props.codecstr  = NL("H264");
 
+  // Open mic before Create so AAC stream matches the live capture format.
+  props.hasaudio = false;
+  if(Mic_StartForRecord())
+    {
+      props.hasaudio        = true;
+      props.audiosamplerate = (micconfig && micconfig->GetSampleRate()) ? micconfig->GetSampleRate() : GRPVIDEOFILE_DEFAULTAUDIOSAMPLERATE;
+      props.audiochannels   = (micconfig && micconfig->GetChannels())   ? micconfig->GetChannels()   : GRPVIDEOFILE_DEFAULTAUDIOCHANNELS;
+      props.audiobitrate    = GRPVIDEOFILE_DEFAULTAUDIOBITRATE;
+      props.audiocodecstr   = NL("AAC");
+
+      #ifdef DIO_MIC_ACTIVE
+      DIOMICSAMPLE probe;
+      for(int t=0; t<25; t++)
+        {
+          if(mic && mic->GetLastSample(probe) && probe.GetBuffer() && probe.GetBuffer()->GetSize() &&
+             probe.GetSampleRate() && probe.GetChannels())
+            {
+              props.audiosamplerate = probe.GetSampleRate();
+              props.audiochannels   = probe.GetChannels();
+              if(micconfig)
+                {
+                  micconfig->SetSampleRate(props.audiosamplerate);
+                  micconfig->SetChannels(props.audiochannels);
+                }
+              break;
+            }
+          GEN_XSLEEP.MilliSeconds(20);
+        }
+      #endif
+    }
+   else
+    {
+      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_PURPLE, UI_VIDEO_TRANSLATEID_UI_VIDEO_MICROFONO_NO_DISPONIBLE_SE_GRABA_SOLO_VIDEO);
+    }
+
   recordfile = GRPVIDEOFILE::CreateByExtension(outpath.Get());
-  if(!recordfile) return false;
+  if(!recordfile)
+    {
+      Mic_StopForRecord();
+      return false;
+    }
 
   if(!recordfile->Create(outpath.Get(), props))
     {
       GRPVIDEOFILE::DeleteInstance(recordfile);
       recordfile = NULL;
-      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("No se pudo crear el archivo de grabacion."));
+      Mic_StopForRecord();
+      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, UI_VIDEO_TRANSLATEID_UI_VIDEO_NO_SE_PUDO_CREAR_EL_ARCHIVO_DE_GRABACION);
       return false;
     }
 
   // Pace MP4 frames to the tagged FPS (wall clock). Writing only on new camera sequences
-  // under-fills the file when the UI loop is slower than 30 Hz → playback runs fast.
+  // under-fills the file when the UI loop is slower than 30 Hz _ playback runs fast.
   if(record_timer) record_timer->Reset();
   record_next_ms = 0;
 
@@ -5059,8 +5448,23 @@ bool UI_VIDEO::Camera_StartRecord()
       recordfile->Close();
       GRPVIDEOFILE::DeleteInstance(recordfile);
       recordfile = NULL;
-      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("Error al escribir el primer frame de grabacion."));
+      Mic_StopForRecord();
+      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, UI_VIDEO_TRANSLATEID_UI_VIDEO_ERROR_AL_ESCRIBIR_EL_PRIMER_FRAME_DE_GRABACION);
       return false;
+    }
+
+  // Drop mic pre-roll from Open/probe so AAC PTS 0 matches the first video frame.
+  #ifdef DIO_MIC_ACTIVE
+  if(mic) mic->ClearPendingPCM();
+  #endif
+
+  // Sidecar WAV for in-app SND playback (MP4 carries AAC for VLC/external players).
+  if(props.hasaudio)
+    {
+      if(!MicWav_Open(outpath.Get(), props.audiosamplerate, props.audiochannels))
+        {
+          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_PURPLE, UI_VIDEO_TRANSLATEID_UI_VIDEO_NO_SE_PUDO_CREAR_WAV_COMPANION_EL_MP4_LLEVA_AAC);
+        }
     }
 
   recording = true;
@@ -5071,11 +5475,26 @@ bool UI_VIDEO::Camera_StartRecord()
     record_next_ms = (XQWORD)(1000 / fps);
   }
 
+  Mic_UpdateRecord();
+
   XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, NL("[UI_Video] Recording -> %s"), outpath.Get());
   {
-    XSTRING msg;
-    msg.Format(NL("Grabacion iniciada: %s (%u FPS)"), outpath.Get(), Camera_GetCaptureFPS());
-    UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
+    XSTRING fps_s;
+    fps_s.Format(NL("%u"), Camera_GetCaptureFPS());
+    if(props.hasaudio)
+      {
+        XSTRING rate_s;
+        XSTRING ch_s;
+        rate_s.Format(NL("%u"), props.audiosamplerate);
+        ch_s.Format(NL("%u"), props.audiochannels);
+        UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, UI_VIDEO_TRANSLATEID_UI_VIDEO_GRABACION_INICIADA_FPS_AUDIO_HZ_CH,
+                      outpath.Get(), fps_s.Get(), rate_s.Get(), ch_s.Get());
+      }
+     else
+      {
+        UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, UI_VIDEO_TRANSLATEID_UI_VIDEO_GRABACION_INICIADA_FPS,
+                      outpath.Get(), fps_s.Get());
+      }
   }
 
   UI_UpdateTransportChrome();
@@ -5100,7 +5519,16 @@ bool UI_VIDEO::Camera_StartRecord()
 *---------------------------------------------------------------------------------------------------------------------*/
 bool UI_VIDEO::Camera_StopRecord()
 {
-  if(!recording && !recordfile) return true;
+  if(!recording && !recordfile && !micrecording) return true;
+
+  // Drain live queue, stop device (pulls residual ring _ pending), drain again, then mux flush.
+  Mic_UpdateRecord();
+  #ifdef DIO_MIC_ACTIVE
+  if(mic && mic->IsCapturing()) mic->Stop();
+  #endif
+  Mic_UpdateRecord();
+  MicWav_Close();
+  Mic_StopForRecord();
 
   if(recordfile)
     {
@@ -5112,7 +5540,7 @@ bool UI_VIDEO::Camera_StopRecord()
   recording = false;
   UI_UpdateTransportChrome();
 
-  UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_GREEN, NL("Grabacion finalizada."));
+  UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_GREEN, UI_VIDEO_TRANSLATEID_UI_VIDEO_GRABACION_FINALIZADA);
   Videos_RefreshList();
 
   return true;
@@ -5150,6 +5578,9 @@ bool UI_VIDEO::Camera_UpdateRecord()
       if(Camera_LoadFrameBitmap(frame)) cameralastseq = frame.GetSequence();
     }
 
+  // Drain mic PCM every tick (independent of video slot pacing).
+  Mic_UpdateRecord();
+
   if(!camerabmp) return false;
 
   // At most one encoded frame per UI tick. Catching up dozens of 1080p H264
@@ -5159,7 +5590,7 @@ bool UI_VIDEO::Camera_UpdateRecord()
 
   if(!recordfile->AddBitmapFrame(camerabmp))
     {
-      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("Error al grabar frame; se detiene la grabacion."));
+      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, UI_VIDEO_TRANSLATEID_UI_VIDEO_ERROR_AL_GRABAR_FRAME_SE_DETIENE_LA_GRABACION);
       Camera_StopRecord();
       return false;
     }
@@ -5180,6 +5611,779 @@ bool UI_VIDEO::Camera_UpdateRecord()
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
+* @fn         bool UI_VIDEO::Mic_StartForRecord()
+* @brief      Opens default capture mic for the current recording take.
+* @ingroup    EXAMPLES
+*
+* @return     bool : true if the operation is successful; otherwise false.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Mic_StartForRecord()
+{
+  #ifdef DIO_MIC_ACTIVE
+
+  Mic_StopForRecord();
+
+  micconfig = GEN_NEW DIOMICCONFIG();
+  if(!micconfig) return false;
+
+  micconfig->SetSampleRate(GRPVIDEOFILE_DEFAULTAUDIOSAMPLERATE);
+  micconfig->SetChannels(GRPVIDEOFILE_DEFAULTAUDIOCHANNELS);
+  micconfig->SetSampleFormat(DIOMIC_SAMPLEFORMAT_S16LE);
+
+  #ifdef WINDOWS
+  micconfig->SetType(DIOMIC_TYPE_WINDOWS);
+  #elif defined(LINUX)
+  micconfig->SetType(DIOMIC_TYPE_LINUX);
+  #elif defined(ANDROID)
+  micconfig->SetType(DIOMIC_TYPE_ANDROID);
+  #endif
+
+  mic = GEN_DIOFACTORY.CreateMic(micconfig);
+  if(!mic)
+    {
+      GEN_DELETE micconfig;
+      micconfig = NULL;
+      return false;
+    }
+
+  mic->SetConfig(micconfig);
+
+  if(!mic->Ini() || !mic->Open() || !mic->Start())
+    {
+      Mic_StopForRecord();
+      return false;
+    }
+
+  miclastseq   = 0;
+  micrecording = true;
+  return true;
+
+  #else
+
+  return false;
+
+  #endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Mic_StopForRecord()
+* @brief      Stops and releases the recording mic.
+* @ingroup    EXAMPLES
+*
+* @return     bool : true if the operation is successful; otherwise false.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Mic_StopForRecord()
+{
+  #ifdef DIO_MIC_ACTIVE
+
+  if(mic)
+    {
+      // Stop may already have been called by Camera_StopRecord (to drain residual PCM).
+      if(mic->IsCapturing()) mic->Stop();
+      mic->Close();
+      mic->End();
+      GEN_DIOFACTORY.DeleteMic(mic);
+      mic = NULL;
+    }
+
+  if(micconfig)
+    {
+      GEN_DELETE micconfig;
+      micconfig = NULL;
+    }
+
+  miclastseq   = 0;
+  micrecording = false;
+  return true;
+
+  #else
+
+  mic          = NULL;
+  micconfig    = NULL;
+  miclastseq   = 0;
+  micrecording = false;
+  return true;
+
+  #endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Mic_UpdateRecord()
+* @brief      Pushes new mic PCM into the open MP4 (dedup by sample sequence).
+* @ingroup    EXAMPLES
+*
+* @return     bool : true if the operation is successful; otherwise false.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Mic_UpdateRecord()
+{
+  #ifdef DIO_MIC_ACTIVE
+
+  if(!micrecording || !mic || !recordfile) return false;
+  if(!recordfile->GetPropertys() || !recordfile->GetPropertys()->hasaudio) return false;
+
+  XBUFFER pcm;
+  XDWORD  samplerate = 0;
+  XDWORD  channels   = 0;
+  XDWORD  nsamples   = 0;
+
+  if(!mic->TakePendingPCM(pcm, samplerate, channels, nsamples)) return false;
+  if(!pcm.GetSize() || !nsamples || !samplerate || !channels) return true;
+
+  MicWav_WritePCM(pcm.Get(), pcm.GetSize());
+
+  if(!recordfile->AddAudioSamples(pcm.Get(), pcm.GetSize(), nsamples, samplerate, channels))
+    {
+      XTRACE_PRINTCOLOR(XTRACE_COLOR_PURPLE, NL("[UI_Video] AddAudioSamples rejected (%u Hz %uch, %u samples)."), samplerate, channels, nsamples);
+      return false;
+    }
+
+  return true;
+
+  #else
+
+  return false;
+
+  #endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::MicWav_Open(XCHAR* mp4path, XDWORD samplerate, XDWORD channels)
+* @brief      Creates a PCM WAV sidecar next to the MP4 (same stem).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::MicWav_Open(XCHAR* mp4path, XDWORD samplerate, XDWORD channels)
+{
+  MicWav_Close();
+
+  if(!mp4path || !samplerate || !channels) return false;
+
+  micwavpath = mp4path;
+  micwavpath.DeleteExt();
+  micwavpath.Add(NL(".wav"));
+
+  micwavfile = GEN_XFACTORY.Create_File();
+  if(!micwavfile) return false;
+
+  // Create() fails if the file already exists _ erase a stale companion first.
+  if(micwavfile->Exist(micwavpath.Get())) micwavfile->Erase(micwavpath.Get());
+
+  if(!micwavfile->Create(micwavpath.Get()))
+    {
+      GEN_XFACTORY.Delete_File(micwavfile);
+      micwavfile = NULL;
+      return false;
+    }
+
+  micwavdatasize   = 0;
+  micwavsamplerate = samplerate;
+  micwavchannels   = channels;
+
+  // Placeholder RIFF/WAVE header; sizes patched in MicWav_Close.
+  XBYTE hdr[44];
+  memset(hdr, 0, sizeof(hdr));
+  memcpy(hdr + 0,  "RIFF", 4);
+  memcpy(hdr + 8,  "WAVE", 4);
+  memcpy(hdr + 12, "fmt ", 4);
+  XDWORD fmtlen = 16;
+  XWORD  fmt    = 1; // PCM
+  XWORD  ch     = (XWORD)channels;
+  XDWORD rate   = samplerate;
+  XWORD  bps    = 16;
+  XWORD  align  = (XWORD)(ch * (bps / 8));
+  XDWORD byterate = rate * align;
+  memcpy(hdr + 16, &fmtlen, 4);
+  memcpy(hdr + 20, &fmt, 2);
+  memcpy(hdr + 22, &ch, 2);
+  memcpy(hdr + 24, &rate, 4);
+  memcpy(hdr + 28, &byterate, 4);
+  memcpy(hdr + 32, &align, 2);
+  memcpy(hdr + 34, &bps, 2);
+  memcpy(hdr + 36, "data", 4);
+
+  if(!micwavfile->Write(hdr, sizeof(hdr)))
+    {
+      MicWav_Close();
+      return false;
+    }
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::MicWav_WritePCM(XBYTE* pcm, XDWORD nbytes)
+* @brief      Appends interleaved S16LE PCM to the open sidecar WAV.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::MicWav_WritePCM(XBYTE* pcm, XDWORD nbytes)
+{
+  if(!micwavfile || !pcm || !nbytes) return false;
+  if(!micwavfile->Write(pcm, nbytes)) return false;
+  micwavdatasize += nbytes;
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::MicWav_Close()
+* @brief      Patches RIFF/data sizes and closes the sidecar WAV.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::MicWav_Close()
+{
+  if(micwavfile)
+    {
+      if(micwavdatasize)
+        {
+          XDWORD riffsize = 36 + micwavdatasize;
+          micwavfile->SetPosition(4);
+          micwavfile->Write((XBYTE*)&riffsize, 4);
+          micwavfile->SetPosition(40);
+          micwavfile->Write((XBYTE*)&micwavdatasize, 4);
+        }
+
+      micwavfile->Close();
+      GEN_XFACTORY.Delete_File(micwavfile);
+      micwavfile = NULL;
+    }
+
+  micwavdatasize   = 0;
+  micwavsamplerate = 0;
+  micwavchannels   = 0;
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void UI_VIDEO::SetPlaybackAudioMode(UI_VIDEO_PLAYAUDIO_MODE mode)
+* @brief      Selects WAV companion vs MP4 AAC decode (software only; applied on next Open).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+void UI_VIDEO::SetPlaybackAudioMode(UI_VIDEO_PLAYAUDIO_MODE mode)
+{
+  playaudio_mode = mode;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         UI_VIDEO_PLAYAUDIO_MODE UI_VIDEO::GetPlaybackAudioMode()
+* @brief      Current playback audio mode.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+UI_VIDEO_PLAYAUDIO_MODE UI_VIDEO::GetPlaybackAudioMode()
+{
+  return playaudio_mode;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::PlaybackAudio_WriteTempWav(XBYTE* pcm, XDWORD nbytes, XDWORD samplerate, XDWORD channels, XDWORD startsample)
+* @brief      Writes interleaved S16LE from startsample into playwav_temp as a playable WAV.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::PlaybackAudio_WriteTempWav(XBYTE* pcm, XDWORD nbytes, XDWORD samplerate, XDWORD channels, XDWORD startsample)
+{
+  if(!pcm || !nbytes || !samplerate || !channels) return false;
+
+  const XDWORD bpsframe = channels * (XDWORD)sizeof(XWORD);
+  XDWORD       skip     = startsample * bpsframe;
+  if(skip >= nbytes) return false;
+
+  XBYTE*  src  = pcm + skip;
+  XDWORD  size = nbytes - skip;
+
+  if(playwav_temp.IsEmpty()) return false;
+
+  XFILE* file = GEN_XFACTORY.Create_File();
+  if(!file) return false;
+
+  if(file->Exist(playwav_temp.Get())) file->Erase(playwav_temp.Get());
+  if(!file->Create(playwav_temp.Get()))
+    {
+      GEN_XFACTORY.Delete_File(file);
+      return false;
+    }
+
+  XBYTE hdr[44];
+  memset(hdr, 0, sizeof(hdr));
+  memcpy(hdr + 0,  "RIFF", 4);
+  memcpy(hdr + 8,  "WAVE", 4);
+  memcpy(hdr + 12, "fmt ", 4);
+  XDWORD fmtlen   = 16;
+  XWORD  fmt      = 1;
+  XWORD  ch       = (XWORD)channels;
+  XDWORD rate     = samplerate;
+  XWORD  bps      = 16;
+  XWORD  align    = (XWORD)(ch * (bps / 8));
+  XDWORD byterate = rate * align;
+  XDWORD riffsize = 36 + size;
+  memcpy(hdr + 16, &fmtlen, 4);
+  memcpy(hdr + 20, &fmt, 2);
+  memcpy(hdr + 22, &ch, 2);
+  memcpy(hdr + 24, &rate, 4);
+  memcpy(hdr + 28, &byterate, 4);
+  memcpy(hdr + 32, &align, 2);
+  memcpy(hdr + 34, &bps, 2);
+  memcpy(hdr + 36, "data", 4);
+  memcpy(hdr + 4,  &riffsize, 4);
+  memcpy(hdr + 40, &size, 4);
+
+  bool ok = file->Write(hdr, sizeof(hdr)) && file->Write(src, size);
+  file->Close();
+  GEN_XFACTORY.Delete_File(file);
+  return ok;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::PlaybackAudio_PrepareFromPCM(XDWORD startsample)
+* @brief      Rebuilds the playable WAV/OpenAL item from decoded PCM at startsample (MP4 mode sync).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::PlaybackAudio_PrepareFromPCM(XDWORD startsample)
+{
+  #ifdef SND_ACTIVE
+  if(playaudio)
+    {
+      // Sound_Stop only queues the play-thread stop; wait before freeing the item.
+      GEN_SNDFACTORY.Sound_Stop(playaudio);
+      {
+        SNDITEM_STATUS st = playaudio->GetStatus();
+        if(st == SNDITEM_STATUS_PLAY || st == SNDITEM_STATUS_PAUSE || st == SNDITEM_STATUS_STOP)
+          {
+            GEN_SNDFACTORY.Sound_WaitToEnd(playaudio, 500);
+          }
+      }
+      XVECTOR<SNDITEM*>* items = GEN_SNDFACTORY.GetItems();
+      if(items) items->Delete(playaudio);
+      GEN_DELETE playaudio;
+      playaudio = NULL;
+    }
+  #endif
+
+  if(!playpcm.GetSize() || !playpcm_rate || !playpcm_channels) return false;
+  if(!PlaybackAudio_WriteTempWav(playpcm.Get(), playpcm.GetSize(), playpcm_rate, playpcm_channels, startsample))
+    {
+      return false;
+    }
+
+  playwavpath   = playwav_temp;
+  playwav_istemp = true;
+
+  #ifdef SND_ACTIVE
+  if(GEN_SNDFACTORY.IsSoundActive())
+    {
+      playaudio = GEN_SNDFACTORY.CreateItem(playwavpath.Get());
+    }
+  #endif
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::PlaybackAudio_Open(XCHAR* mp4path)
+* @brief      Prepares playback audio for the selected take (WAV companion or MP4 AAC, per mode).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::PlaybackAudio_Open(XCHAR* mp4path)
+{
+  PlaybackAudio_Close();
+
+  if(!mp4path) return false;
+
+  if(playaudio_mode == UI_VIDEO_PLAYAUDIO_MODE_MP4)
+    {
+      GRPVIDEOFILE* vf = GRPVIDEOFILE::CreateByExtension(mp4path);
+      if(!vf) return false;
+
+      bool ok = false;
+      if(vf->Open(mp4path))
+        {
+          ok = vf->DecodeAudioPCM(playpcm, playpcm_rate, playpcm_channels);
+          vf->Close();
+        }
+      GRPVIDEOFILE::DeleteInstance(vf);
+
+      if(!ok || !playpcm.GetSize())
+        {
+          playpcm.Delete();
+          playpcm_rate = playpcm_channels = 0;
+          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_PURPLE, UI_VIDEO_TRANSLATEID_UI_VIDEO_MP4_SIN_AUDIO_DECODIFICABLE_SE_INTENTA_WAV_COMPA);
+          // Fall through to WAV companion.
+        }
+       else
+        {
+          playwav_temp = mp4path;
+          playwav_temp.DeleteExt();
+          playwav_temp.Add(NL(".play.wav"));
+
+          if(!PlaybackAudio_PrepareFromPCM(0))
+            {
+              playpcm.Delete();
+              playpcm_rate = playpcm_channels = 0;
+              return false;
+            }
+
+          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, UI_VIDEO_TRANSLATEID_UI_VIDEO_AUDIO_DESDE_MP4_AAC_PCM);
+          return true;
+        }
+    }
+
+  // Default / fallback: companion .wav next to the MP4.
+  playwavpath = mp4path;
+  playwavpath.DeleteExt();
+  playwavpath.Add(NL(".wav"));
+  playwav_istemp = false;
+
+  XFILE* probe = GEN_XFACTORY.Create_File();
+  if(!probe) return false;
+  bool exists = probe->Exist(playwavpath.Get());
+  GEN_XFACTORY.Delete_File(probe);
+  if(!exists)
+    {
+      playwavpath.Empty();
+      return false;
+    }
+
+  #ifdef SND_ACTIVE
+  if(GEN_SNDFACTORY.IsSoundActive())
+    {
+      playaudio = GEN_SNDFACTORY.CreateItem(playwavpath.Get());
+      if(!playaudio)
+        {
+          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_PURPLE, UI_VIDEO_TRANSLATEID_UI_VIDEO_OPENAL_NO_CARGO_EL_WAV_SE_USARA_WINMM);
+        }
+    }
+   else
+    {
+      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_PURPLE, UI_VIDEO_TRANSLATEID_UI_VIDEO_OPENAL_INACTIVO_AUDIO_VIA_WINMM);
+    }
+  #endif
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::PlaybackAudio_Close()
+* @brief      Stops and drops the current playback audio item.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::PlaybackAudio_Close()
+{
+  PlaybackAudio_Stop();
+
+  #ifdef SND_ACTIVE
+  if(playaudio)
+    {
+      // Sound_Stop is async; wait so the play thread releases the item before delete.
+      {
+        SNDITEM_STATUS st = playaudio->GetStatus();
+        if(st == SNDITEM_STATUS_PLAY || st == SNDITEM_STATUS_PAUSE || st == SNDITEM_STATUS_STOP)
+          {
+            GEN_SNDFACTORY.Sound_WaitToEnd(playaudio, 500);
+          }
+      }
+      XVECTOR<SNDITEM*>* items = GEN_SNDFACTORY.GetItems();
+      if(items) items->Delete(playaudio);
+
+      GEN_DELETE playaudio;
+      playaudio = NULL;
+    }
+  #else
+  playaudio = NULL;
+  #endif
+
+  if(playwav_istemp && !playwav_temp.IsEmpty())
+    {
+      XFILE* f = GEN_XFACTORY.Create_File();
+      if(f)
+        {
+          if(f->Exist(playwav_temp.Get())) f->Erase(playwav_temp.Get());
+          GEN_XFACTORY.Delete_File(f);
+        }
+    }
+
+  playwavpath.Empty();
+  playwav_temp.Empty();
+  playwav_istemp       = false;
+  playpcm.Delete();
+  playpcm_rate         = 0;
+  playpcm_channels     = 0;
+  playaudio_lastvstate = UI_ELEMENT_VIDEO_STATE_STOP;
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::PlaybackAudio_Play()
+* @brief      Starts companion audio (from the beginning).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::PlaybackAudio_Play()
+{
+  PlaybackAudio_Stop();
+
+  // MP4 mode: rebuild WAV from the current video frame so audio starts in sync with the picture.
+  if(playaudio_mode == UI_VIDEO_PLAYAUDIO_MODE_MP4 && playpcm.GetSize() && preview_playback)
+    {
+      XDWORD fps = preview_playback->GetFrameRate();
+      if(!fps) fps = GRPVIDEOFILE_DEFAULTFRAMERATE;
+      XDWORD startsample = 0;
+      if(playpcm_rate && fps)
+        {
+          startsample = (XDWORD)(((XQWORD)preview_playback->GetFrame() * (XQWORD)playpcm_rate) / (XQWORD)fps);
+        }
+      if(!PlaybackAudio_PrepareFromPCM(startsample)) return false;
+    }
+
+  #ifdef SND_ACTIVE
+  if(playaudio)
+    {
+      GEN_SNDFACTORY.Sound_SetVolume(playaudio, 100);
+      if(GEN_SNDFACTORY.Sound_Play(playaudio))
+        {
+          playwav_winmm = false;
+          return true;
+        }
+    }
+  #endif
+
+  #ifdef WINDOWS
+  // WinMM: reliable PCM WAV playback when OpenAL is down or rejects the file.
+  if(!playwavpath.IsEmpty())
+    {
+      if(PlaySoundW(playwavpath.Get(), NULL, SND_ASYNC | SND_FILENAME | SND_NODEFAULT))
+        {
+          playwav_winmm = true;
+          return true;
+        }
+    }
+  #endif
+
+  return false;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::PlaybackAudio_Pause()
+* @brief      Pauses companion audio.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::PlaybackAudio_Pause()
+{
+  #ifdef SND_ACTIVE
+  if(playaudio && !playwav_winmm) return GEN_SNDFACTORY.Sound_Pause(playaudio);
+  #endif
+
+  // WinMM has no pause _ stop; Play will restart from the beginning.
+  return PlaybackAudio_Stop();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::PlaybackAudio_Stop()
+* @brief      Stops companion audio.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::PlaybackAudio_Stop()
+{
+  #ifdef SND_ACTIVE
+  if(playaudio) GEN_SNDFACTORY.Sound_Stop(playaudio);
+  #endif
+
+  #ifdef WINDOWS
+  if(playwav_winmm)
+    {
+      PlaySoundW(NULL, NULL, 0);
+      playwav_winmm = false;
+    }
+  #endif
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         UI_VIDEO_RECMETA* UI_VIDEO::Videos_GetMeta(XDWORD index)
+* @brief      Returns cached list/overlay meta for a recordings row.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+UI_VIDEO_RECMETA* UI_VIDEO::Videos_GetMeta(XDWORD index)
+{
+  if(index >= videometa.GetSize()) return NULL;
+  return videometa.Get(index);
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Videos_CacheFileMeta(XDWORD index, XCHAR* filename)
+* @brief      Fills/caches fecha, dia, hora, size, dur and overlay when-label for one file.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Videos_CacheFileMeta(XDWORD index, XCHAR* filename)
+{
+  while(videometa.GetSize() <= index)
+    {
+      UI_VIDEO_RECMETA* slot = GEN_NEW UI_VIDEO_RECMETA();
+      if(!slot) return false;
+      videometa.Add(slot);
+    }
+
+  UI_VIDEO_RECMETA* meta = videometa.Get(index);
+  if(!meta) return false;
+  meta->Clear();
+  if(!filename || !(*filename)) return false;
+
+  ParseVideoFileMeta(filename, meta->fecha, meta->dia, meta->hora, meta->size);
+  Videos_ProbeDurationLabel(filename, meta->dur);
+
+  const bool have_dia   = (meta->dia.Compare(NL("--"), true) != 0);
+  const bool have_fecha = (meta->fecha.Compare(NL("--/--/----"), true) != 0);
+  if(have_dia && have_fecha)
+        meta->when.Format(NL("%s %s - %s"), meta->dia.Get(), meta->fecha.Get(), meta->hora.Get());
+   else if(have_fecha)
+        meta->when.Format(NL("%s - %s"), meta->fecha.Get(), meta->hora.Get());
+   else meta->when = NL("-- - --/--/---- - --:--:--");
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Videos_RefreshLocalizedMeta()
+* @brief      Rebuilds cached day-of-week / when labels after GEN language change (GEN_TL).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Videos_RefreshLocalizedMeta()
+{
+  const XDWORD n = videofiles.GetSize();
+  for(XDWORD i=0; i<n; i++)
+    {
+      XSTRING* name = videofiles.Get(i);
+      UI_VIDEO_RECMETA* meta = Videos_GetMeta(i);
+      if(!name || !meta) continue;
+
+      XSTRING fecha;
+      XSTRING dia;
+      XSTRING hora;
+      XSTRING size;
+      ParseVideoFileMeta(name->Get(), fecha, dia, hora, size);
+
+      // Keep size/dur from the existing cache; only language-dependent fields change.
+      meta->dia = dia;
+      if(fecha.Compare(NL("--/--/----"), true) != 0) meta->fecha = fecha;
+      if(hora.Compare(NL("--:--:--"), true) != 0)   meta->hora  = hora;
+
+      const bool have_dia   = (meta->dia.Compare(NL("--"), true) != 0);
+      const bool have_fecha = (meta->fecha.Compare(NL("--/--/----"), true) != 0);
+      if(have_dia && have_fecha)
+            meta->when.Format(NL("%s %s - %s"), meta->dia.Get(), meta->fecha.Get(), meta->hora.Get());
+       else if(have_fecha)
+            meta->when.Format(NL("%s - %s"), meta->fecha.Get(), meta->hora.Get());
+       else meta->when = NL("-- - --/--/---- - --:--:--");
+    }
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Videos_ProbeDurationLabel(XCHAR* filename, XSTRING& out)
+* @brief      Probes container metadata for MM:SS duration without decoding frames.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Videos_ProbeDurationLabel(XCHAR* filename, XSTRING& out)
+{
+  out = NL("--:--");
+  if(!filename || !(*filename)) return false;
+
+  XPATH xpath;
+  GEN_XPATHSMANAGER.GetPathOfSection(XPATHSMANAGERSECTIONTYPE_VIDEOS, xpath);
+  xpath.Slash_Add();
+  xpath.Add(filename);
+
+  GRPVIDEOFILE_PROPERTYS props;
+  if(!GRPVIDEOFILE::ProbePropertys(xpath.Get(), props)) return false;
+
+  FormatTimeMMSS(props.nframes ? (props.nframes - 1) : 0, props.framerate, out);
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Videos_SetCachedDuration(XDWORD index, XDWORD nframes, XDWORD fps)
+* @brief      Stores a formatted duration for a recordings-list row.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Videos_SetCachedDuration(XDWORD index, XDWORD nframes, XDWORD fps)
+{
+  while(videometa.GetSize() <= index)
+    {
+      UI_VIDEO_RECMETA* slot = GEN_NEW UI_VIDEO_RECMETA();
+      if(!slot) return false;
+      videometa.Add(slot);
+    }
+
+  UI_VIDEO_RECMETA* meta = videometa.Get(index);
+  if(!meta) return false;
+
+  if(!nframes)
+    {
+      meta->dur = NL("--:--");
+      return false;
+    }
+
+  FormatTimeMMSS(nframes - 1, fps, meta->dur);
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
 * @fn         bool UI_VIDEO::Videos_RefreshList()
 * @brief      Scans assets/videos for AVI/MP4 and fills the combo.
 * @ingroup    EXAMPLES
@@ -5193,6 +6397,8 @@ bool UI_VIDEO::Videos_RefreshList()
 
   videofiles.DeleteContents();
   videofiles.DeleteAll();
+  videometa.DeleteContents();
+  videometa.DeleteAll();
   videoselected = 0;
 
   if(combo_videos)
@@ -5277,6 +6483,13 @@ bool UI_VIDEO::Videos_RefreshList()
         }
     }
 
+  // Cache fecha/dia/hora/size/dur/when once per file (list + play overlay reuse it).
+  for(XDWORD i = 0; i < videofiles.GetSize(); i++)
+    {
+      XSTRING* name = videofiles.Get(i);
+      if(name) Videos_CacheFileMeta(i, name->Get());
+    }
+
   UI_UpdateRecordingsRows();
 
   // Selected row must show its first frame in REPRODUCCION while idle (not only after a click).
@@ -5298,8 +6511,20 @@ bool UI_VIDEO::Videos_RefreshList()
           continue;
         }
 
+      // Idle preview used to skip companion audio; first Play then had nothing to play
+      // until the user opened another take (which calls Videos_OpenIndex _ PlaybackAudio_Open).
+      if(PlaybackAudio_Open(xpath.Get()))
+            UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, UI_VIDEO_TRANSLATEID_UI_VIDEO_AUDIO_COMPANION_LISTO_WAV);
+       else UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_GRAY, UI_VIDEO_TRANSLATEID_UI_VIDEO_SIN_WAV_COMPANION_SOLO_VIDEO_TOMA_ANTIGUA);
+
       videoselected = i;
       if(combo_videos && combo_videos->GetText()) combo_videos->GetText()->Set(name->Get());
+      {
+        XDWORD nframes = preview_playback->GetNFrames();
+        XDWORD fps     = preview_playback->GetFrameRate();
+        if(!fps) fps = GRPVIDEOFILE_DEFAULTFRAMERATE;
+        Videos_SetCachedDuration(i, nframes, fps);
+      }
       UI_ApplyRecordingsSelectionChrome();
       UI_UpdateRecordingsRows();
       UI_UpdateTimeline();
@@ -5358,52 +6583,42 @@ bool UI_VIDEO::Videos_OpenIndex(XDWORD index)
 
   if(!preview_playback)
     {
-      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, NL("play_preview no disponible"));
+      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, UI_VIDEO_TRANSLATEID_UI_VIDEO_PLAY_PREVIEW_NO_DISPONIBLE);
       UI_UpdateRecordingsRows();
       return false;
     }
 
   if(!preview_playback->Open(xpath.Get()))
     {
-      XSTRING msg;
-      msg.Format(NL("Error al abrir: %s"), xpath.Get());
-      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, msg.Get());
+            UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, UI_VIDEO_TRANSLATEID_UI_VIDEO_ERROR_AL_ABRIR, xpath.Get());
       UI_UpdateRecordingsRows();
       return false;
     }
+
+  if(PlaybackAudio_Open(xpath.Get()))
+        UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, UI_VIDEO_TRANSLATEID_UI_VIDEO_AUDIO_COMPANION_LISTO_WAV);
+   else UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_GRAY, UI_VIDEO_TRANSLATEID_UI_VIDEO_SIN_WAV_COMPANION_SOLO_VIDEO_TOMA_ANTIGUA);
+
+  playaudio_lastvstate = preview_playback->GetState();
 
   XDWORD nframes = preview_playback->GetNFrames();
   XDWORD fps     = preview_playback->GetFrameRate();
   if(!fps) fps = GRPVIDEOFILE_DEFAULTFRAMERATE;
 
+  Videos_SetCachedDuration(index, nframes, fps);
+
   UI_UpdateRecordingsRows();
   UI_UpdateTimeline();
   UI_UpdatePreviewOverlays();
 
-  // Refresh duration column for selected row when known.
-  if(index < UI_VIDEO_REC_ROWS)
-    {
-      XSTRING ndur;
-      XSTRING dur;
-      ndur.Format(NL("rec_%d_dur"), (int)index);
-      FormatTimeMMSS(nframes ? (nframes - 1) : 0, fps, dur);
-      UI_SetText(ndur.Get(), dur.Get());
-    }
-
   if(!nframes)
     {
-      XSTRING msg;
-      msg.Format(NL("Video sin fotogramas: %s"), name->Get());
-      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, msg.Get());
+            UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, UI_VIDEO_TRANSLATEID_UI_VIDEO_VIDEO_SIN_FOTOGRAMAS, name->Get());
       return false;
     }
 
   if(!preview_playback->GetFrameBitmap())
-    {
-      XSTRING msg;
-      msg.Format(NL("No se pudo leer el primer fotograma: %s"), name->Get());
-      UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, msg.Get());
-    }
+    UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_RED, UI_VIDEO_TRANSLATEID_UI_VIDEO_NO_SE_PUDO_LEER_EL_PRIMER_FOTOGRAMA, name->Get());
    else
     {
       GRPBITMAP* fb = preview_playback->GetFrameBitmap();
@@ -5411,11 +6626,7 @@ bool UI_VIDEO::Videos_OpenIndex(XDWORD index)
                                  fb->GetWidth(), fb->GetHeight());
     }
 
-  {
-    XSTRING msg;
-    msg.Format(NL("Seleccionado: %s"), name->Get());
-    UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, msg.Get());
-  }
+  UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_BLUE, UI_VIDEO_TRANSLATEID_UI_VIDEO_SELECCIONADO_2, name->Get());
 
   GEN_USERINTERFACE.Elements_SetToRedraw(preview_playback, true);
   return true;
@@ -5433,6 +6644,8 @@ bool UI_VIDEO::Videos_OpenIndex(XDWORD index)
 *---------------------------------------------------------------------------------------------------------------------*/
 bool UI_VIDEO::Videos_Close()
 {
+  PlaybackAudio_Close();
+
   if(preview_playback) preview_playback->Close();
 
   play_img_x = play_img_y = play_img_w = play_img_h = 0.0;
@@ -5462,18 +6675,19 @@ bool UI_VIDEO::Videos_UpdatePlayback(GRP2DCANVAS* canvas)
 
   if(!preview_playback) return false;
 
-  // Sync app overlay rect + timeline after the skin drew / advanced the element.
+  // Sync app overlay rect after the skin drew / advanced the element.
+  // Timeline is owned by DrawFrame (M2: avoid a second UI_UpdateTimeline pass).
+  // H4: do not force dirty here _ Draw_Video keeps PLAY dirty; STOP/PAUSE stay clean.
+  // Alpha overlays gate on DrewThisFrame so they only paint when the plate was refreshed.
   preview_playback->GetBlitRect(play_img_x, play_img_y, play_img_w, play_img_h);
-  UI_UpdateTimeline();
 
-  // Keep the open clip dirty every tick (PLAY or STOP): UI_DrawPreviewOverlays paints alpha
-  // pills on top of the letterboxed frame. Without a per-frame element redraw the rebuild area
-  // would not restore the clean frame and those pills would stack — same reason the old path
-  // re-dirtied play_preview after BlitScaled.
-  if(preview_playback->IsOpen())
+  // Edge-trigger only: polling STOP every frame was fine for idle, but keep it explicit.
+  UI_ELEMENT_VIDEO_STATE vstate = preview_playback->GetState();
+  if(vstate == UI_ELEMENT_VIDEO_STATE_STOP && playaudio_lastvstate != UI_ELEMENT_VIDEO_STATE_STOP)
     {
-      GEN_USERINTERFACE.Elements_SetToRedraw(preview_playback, true);
+      PlaybackAudio_Stop();
     }
+  playaudio_lastvstate = vstate;
 
   return preview_playback->IsOpen();
 }
@@ -5513,10 +6727,30 @@ bool UI_VIDEO::Videos_Play()
     {
       if(!Videos_OpenSelected()) return false;
     }
+   else if(!playpcm.GetSize() && playwavpath.IsEmpty())
+    {
+      // Video may already be open from list idle-preview without audio prepared.
+      if(videoselected < videofiles.GetSize() && videofiles.Get(videoselected))
+        {
+          XPATH xpath;
+          GEN_XPATHSMANAGER.GetPathOfSection(XPATHSMANAGERSECTIONTYPE_VIDEOS, xpath);
+          xpath.Slash_Add();
+          xpath.Add(videofiles.Get(videoselected)->Get());
+          PlaybackAudio_Open(xpath.Get());
+        }
+    }
 
   if(!preview_playback) return false;
 
   bool ok = preview_playback->Play();
+  if(ok)
+    {
+      if(!PlaybackAudio_Play())
+        {
+          UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_PURPLE, UI_VIDEO_TRANSLATEID_UI_VIDEO_NO_SE_PUDO_REPRODUCIR_EL_AUDIO_COMPANION);
+        }
+      playaudio_lastvstate = UI_ELEMENT_VIDEO_STATE_PLAY;
+    }
   GEN_USERINTERFACE.Elements_SetToRedraw(preview_playback, true);
   return ok;
 }
@@ -5536,6 +6770,7 @@ bool UI_VIDEO::Videos_Pause()
   if(!preview_playback) return false;
 
   bool ok = preview_playback->Pause();
+  if(ok) PlaybackAudio_Pause();
   GEN_USERINTERFACE.Elements_SetToRedraw(preview_playback, true);
   return ok;
 }
@@ -5555,6 +6790,7 @@ bool UI_VIDEO::Videos_Stop()
   if(!preview_playback) return false;
 
   bool ok = preview_playback->Stop();
+  PlaybackAudio_Stop();
   GEN_USERINTERFACE.Elements_SetToRedraw(preview_playback, true);
   UI_UpdateTimeline();
   return ok;
@@ -5586,8 +6822,20 @@ bool UI_VIDEO::Videos_SeekRelative(int seconds)
   if(next < 0) next = 0;
   if(next >= nframes) next = nframes - 1;
 
+  const bool wasplaying = (preview_playback->GetState() == UI_ELEMENT_VIDEO_STATE_PLAY);
+  PlaybackAudio_Stop();
+
   bool ok = preview_playback->SetFrame((XDWORD)next);
   if(preview_playback->GetXTimerPlay()) preview_playback->GetXTimerPlay()->Reset();
+
+  // If we were playing, resume audio from the new picture time (MP4 mode rebuilds PCM slice).
+  if(ok && wasplaying)
+    {
+      preview_playback->Play();
+      PlaybackAudio_Play();
+      playaudio_lastvstate = UI_ELEMENT_VIDEO_STATE_PLAY;
+    }
+
   GEN_USERINTERFACE.Elements_SetToRedraw(preview_playback, true);
   UI_UpdateTimeline();
   return ok;
@@ -5705,6 +6953,7 @@ bool UI_VIDEO::UserInterface_ElementSelected(UI_ELEMENT* element)
                                             if(GEN_XTRANSLATION.IsInitialized() && GEN_XTRANSLATION.SetActual_Next())
                                               {
                                                 GEN_USERINTERFACE.Layouts_ApplyTranslations();
+                                                UI_AfterLanguageChange();
                                                 #ifdef APPFLOW_CFG_GENERAL_ACTIVE
                                                 APPFLOW_CFG.Language_PersistActual();
                                                 #endif
@@ -5830,7 +7079,7 @@ bool UI_VIDEO::UserInterface_ElementSelected(UI_ELEMENT* element)
             }
            else if(owner == combo_videos && owner->GetText())
             {
-              // Combo pick → same as list select: open + park on first frame while stopped.
+              // Combo pick _ same as list select: open + park on first frame while stopped.
               for(XDWORD c=0; c<videofiles.GetSize(); c++)
                 {
                   XSTRING* entry = videofiles.Get(c);
@@ -5957,6 +7206,7 @@ void UI_VIDEO::Clean()
   play_progress         = NULL;
   log_console           = NULL;
   console_expanded             = false;
+  console_msg_count            = 0;
   console_foot_y               = 0.0;
   console_gap_cleanup_frames   = 0;
   btn_view_exit                = NULL;
@@ -5976,6 +7226,7 @@ void UI_VIDEO::Clean()
 
   cameraenum             = NULL;
   camera                 = NULL;
+  cameraconfig           = NULL;
   cameraselectedid.Empty();
   cameraselectedname.Empty();
   camera_list_fingerprint.Empty();
@@ -5987,6 +7238,12 @@ void UI_VIDEO::Clean()
   camerabmp                   = NULL;
   camerapreviewbmp       = NULL;
   cameralastseq          = 0;
+  cam_blit_cache_seq     = (XQWORD)-1;
+  cam_blit_cache_box_w   = 0;
+  cam_blit_cache_box_h   = 0;
+  cam_blit_cache_src_w   = 0;
+  cam_blit_cache_src_h   = 0;
+  cam_blit_cache_cover   = false;
   camerawidth            = 0;
   cameraheight           = 0;
   camera_orient_ccw      = 0;
@@ -5995,6 +7252,24 @@ void UI_VIDEO::Clean()
 
   recordfile        = NULL;
   recording         = false;
+
+  mic               = NULL;
+  micconfig         = NULL;
+  miclastseq        = 0;
+  micrecording      = false;
+
+  micwavfile        = NULL;
+  micwavdatasize    = 0;
+  micwavsamplerate  = 0;
+  micwavchannels    = 0;
+
+  playaudio_mode       = UI_VIDEO_PLAYAUDIO_MODE_MP4;
+  playaudio            = NULL;
+  playwav_winmm        = false;
+  playwav_istemp       = false;
+  playaudio_lastvstate = UI_ELEMENT_VIDEO_STATE_STOP;
+  playpcm_rate         = 0;
+  playpcm_channels     = 0;
 
   videoselected     = 0;
   play_img_x = play_img_y = play_img_w = play_img_h = 0.0;

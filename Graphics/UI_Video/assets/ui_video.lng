@@ -1,33 +1,1331 @@
-<?xml version="1.0" encoding="UTF-8" ?>
+﻿<?xml version="1.0" encoding="UTF-8" ?>
 <lng>
   <languages>
-    <language>Spanish</language>
-    <language>English</language>
-    <language>French</language>
-    <language>German</language>
-    <language>Chinese</language>
+    <language>
+      Spanish
+    </language>
+    <language>
+      English
+    </language>
+    <language>
+      French
+    </language>
+    <language>
+      German
+    </language>
+    <language>
+      Chinese
+    </language>
   </languages>
   <translations>
     <sentence id="00100" fixed="0">
-      <text lang="Spanish"><![CDATA[UI Video]]></text>
-      <text lang="English"><![CDATA[UI Video]]></text>
-      <text lang="French"><![CDATA[UI Video]]></text>
-      <text lang="German"><![CDATA[UI Video]]></text>
-      <text lang="Chinese"><![CDATA[UI Video]]></text>
+      <text lang="Spanish">
+        <![CDATA[Camara Monitor]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Camera Monitor]]>
+      </text>
+      <text lang="French">
+        <![CDATA[UI Video]]>
+      </text>
+      <text lang="German">
+        <![CDATA[UI Video]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[摄像头监视器]]>
+      </text>
     </sentence>
     <sentence id="00101" fixed="0">
-      <text lang="Spanish"><![CDATA[Camara]]></text>
-      <text lang="English"><![CDATA[Camera]]></text>
-      <text lang="French"><![CDATA[Camera]]></text>
-      <text lang="German"><![CDATA[Kamera]]></text>
-      <text lang="Chinese"><![CDATA[Camera]]></text>
+      <text lang="Spanish">
+        <![CDATA[Camara]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Camera]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Camera]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Kamera]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[摄像头]]>
+      </text>
     </sentence>
     <sentence id="00102" fixed="0">
-      <text lang="Spanish"><![CDATA[Reproduccion]]></text>
-      <text lang="English"><![CDATA[Playback]]></text>
-      <text lang="French"><![CDATA[Lecture]]></text>
-      <text lang="German"><![CDATA[Wiedergabe]]></text>
-      <text lang="Chinese"><![CDATA[Playback]]></text>
+      <text lang="Spanish">
+        <![CDATA[Reproduccion]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Playback]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Lecture]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Wiedergabe]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[回放]]>
+      </text>
+    </sentence>
+    <sentence id="00113" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Camara Monitor listo.]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Camera Monitor ready.]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Liste des moniteurs Camara.]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Liste der Camara-Monitore.]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[摄像头监视器已就绪。]]>
+      </text>
+    </sentence>
+    <sentence id="00114" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Consola de mensajes de aplicacion.]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Application message console.]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Console de messages d'application.]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Consola de mensajes de aplicacion.]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[应用程序消息控制台。]]>
+      </text>
+    </sentence>
+    <sentence id="00115" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Clic para expandir / contraer.]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Click to expand / collapse.]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Cliquez pour développer/contraire.]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Klicken Sie zum Erweitern/Kontrahieren.]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[点击展开/收起。]]>
+      </text>
+    </sentence>
+    <sentence id="00116" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[CAM %s - %s]]>
+      </text>
+      <text lang="English">
+        <![CDATA[CAM %s - %s]]>
+      </text>
+      <text lang="French">
+        <![CDATA[CAME %s - %s]]>
+      </text>
+      <text lang="German">
+        <![CDATA[NOCKEN %s - %s]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[摄像头 %s - %s]]>
+      </text>
+    </sentence>
+    <sentence id="00117" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[CAM -- - --:--:--]]>
+      </text>
+      <text lang="English">
+        <![CDATA[CAM -- - --:--:--]]>
+      </text>
+      <text lang="French">
+        <![CDATA[CAM -- - --:--:--]]>
+      </text>
+      <text lang="German">
+        <![CDATA[CAM -- - --:--:--]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[摄像头 -- - --:--:--]]>
+      </text>
+    </sentence>
+    <sentence id="00118" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Camara Conectada]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Camera Connected]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Caméra connectée]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Camara Conectada]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[摄像头已连接]]>
+      </text>
+    </sentence>
+    <sentence id="00119" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Camara Desconectada]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Camera Disconnected]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Camara Desconectada]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Camara Desconectada]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[摄像头已断开]]>
+      </text>
+    </sentence>
+    <sentence id="00120" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[STOP]]>
+      </text>
+      <text lang="English">
+        <![CDATA[STOP]]>
+      </text>
+      <text lang="French">
+        <![CDATA[ARRÊT]]>
+      </text>
+      <text lang="German">
+        <![CDATA[STOPPEN]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[停止]]>
+      </text>
+    </sentence>
+    <sentence id="00121" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[PLAY]]>
+      </text>
+      <text lang="English">
+        <![CDATA[PLAY]]>
+      </text>
+      <text lang="French">
+        <![CDATA[JOUER]]>
+      </text>
+      <text lang="German">
+        <![CDATA[SPIELEN]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[播放]]>
+      </text>
+    </sentence>
+    <sentence id="00122" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[PAUSA]]>
+      </text>
+      <text lang="English">
+        <![CDATA[PAUSE]]>
+      </text>
+      <text lang="French">
+        <![CDATA[PAUSE]]>
+      </text>
+      <text lang="German">
+        <![CDATA[PAUSA]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[暂停]]>
+      </text>
+    </sentence>
+    <sentence id="00123" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[%u videos]]>
+      </text>
+      <text lang="English">
+        <![CDATA[%u videos]]>
+      </text>
+      <text lang="French">
+        <![CDATA[%u vidéos]]>
+      </text>
+      <text lang="German">
+        <![CDATA[%u Videos]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[%u 个视频]]>
+      </text>
+    </sentence>
+    <sentence id="00124" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Seleccionado]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Selected]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Sélectionné]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Ausgewählt]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[已选择]]>
+      </text>
+    </sentence>
+    <sentence id="00125" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Disponible]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Available]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Disponible]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Verfügbar]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[可用]]>
+      </text>
+    </sentence>
+    <sentence id="00126" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Camara detectada: %s]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Camera detected: %s]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Caméra détectée : %s]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Kameraerkennung: %s]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[检测到摄像头：%s]]>
+      </text>
+    </sentence>
+    <sentence id="00127" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[(no cameras)]]>
+      </text>
+      <text lang="English">
+        <![CDATA[(no cameras)]]>
+      </text>
+      <text lang="French">
+        <![CDATA[(pas de caméras)]]>
+      </text>
+      <text lang="German">
+        <![CDATA[(keine Kameras)]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[（无摄像头）]]>
+      </text>
+    </sentence>
+    <sentence id="00128" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Camara reconectada: %s]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Camera reconnected: %s]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Caméra reconectée : %s]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Camara reconectada: %s]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[摄像头已重新连接：%s]]>
+      </text>
+    </sentence>
+    <sentence id="00129" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Camara cambiada: %s]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Camera changed: %s]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Caméra modifiée : %s]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Camara cambiada: %s]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[摄像头已切换：%s]]>
+      </text>
+    </sentence>
+    <sentence id="00130" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[ (antes %s)]]>
+      </text>
+      <text lang="English">
+        <![CDATA[ (was %s)]]>
+      </text>
+      <text lang="French">
+        <![CDATA[ (avant %s)]]>
+      </text>
+      <text lang="German">
+        <![CDATA[ (vorher %s)]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[（之前为 %s）]]>
+      </text>
+    </sentence>
+    <sentence id="00131" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Camara desconectada]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Camera disconnected]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Caméra déconnectée]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Kamera getrennt]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[摄像头已断开]]>
+      </text>
+    </sentence>
+    <sentence id="00132" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[No se pudo reabrir la camara seleccionada]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Could not reopen the selected camera]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Vous ne pouvez pas reouvrir la caméra sélectionnée]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Sie müssen die Kameraauswahl nicht erneut durchführen]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[无法重新打开所选摄像头]]>
+      </text>
+    </sentence>
+    <sentence id="00133" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Camara conectada: %s]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Camera connected: %s]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Caméra connectée : %s]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Verbundene Kamera: %s]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[摄像头已连接：%s]]>
+      </text>
+    </sentence>
+    <sentence id="00134" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[(camera feature off)]]>
+      </text>
+      <text lang="English">
+        <![CDATA[(camera feature off)]]>
+      </text>
+      <text lang="French">
+        <![CDATA[(fonctionnalité caméra désactivée)]]>
+      </text>
+      <text lang="German">
+        <![CDATA[(Kamerafunktion aus)]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[（摄像头功能已关闭）]]>
+      </text>
+    </sentence>
+    <sentence id="00135" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[No se pudo abrir la camara seleccionada]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Could not open the selected camera]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Vous ne pouvez pas ouvrir la caméra sélectionnée]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Sie können die ausgewählte Kamera nicht öffnen]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[无法打开所选摄像头]]>
+      </text>
+    </sentence>
+    <sentence id="00136" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Camara seleccionada: %s]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Camera selected: %s]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Caméra sélectionnée : %s]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Ausgewählte Kamera: %s]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[已选择摄像头：%s]]>
+      </text>
+    </sentence>
+    <sentence id="00137" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[MF negoció %s (pedido %s).]]>
+      </text>
+      <text lang="English">
+        <![CDATA[MF negotiated %s (requested %s).]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Entreprise MF %s (commande %s).]]>
+      </text>
+      <text lang="German">
+        <![CDATA[MF-Geschäft %s (Befehl %s).]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[MF 协商为 %s（请求 %s）。]]>
+      </text>
+    </sentence>
+    <sentence id="00138" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Camara abierta (%s, %s FPS, orient %s deg).]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Camera open (%s, %s FPS, orient %s deg).]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Camera ouverte (%s, %s FPS, orient %s deg).]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Kamera offen (%s, %s FPS, Ausrichtung %s deg).]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[摄像头已打开（%s，%s FPS，方向 %s 度）。]]>
+      </text>
+    </sentence>
+    <sentence id="00139" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Deten la grabacion para cambiar resolucion.]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Stop recording to change resolution.]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Détenir la saisie pour modifier la résolution.]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Bestimmen Sie die Größe, um die Auflösung zu ändern.]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[请先停止录制再更改分辨率。]]>
+      </text>
+    </sentence>
+    <sentence id="00140" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Resolucion invalida en el combo.]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Invalid resolution in the combo.]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Résolution invalide dans le combo.]]>
+      </text>
+      <text lang="German">
+        <![CDATA[In der Kombination ungültige Lösung.]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[分辨率选择无效。]]>
+      </text>
+    </sentence>
+    <sentence id="00141" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Resolucion captura: %s]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Capture resolution: %s]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Capture de résolution : %s]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Auflösung erfasst: %s]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[采集分辨率：%s]]>
+      </text>
+    </sentence>
+    <sentence id="00142" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[No se pudo reaperturar la camara con esa resolucion.]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Could not reopen the camera with that resolution.]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Vous ne pouvez pas réouvrir la caméra avec cette résolution.]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Mit dieser Lösung kann die Kamera nicht durchbohrt werden.]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[无法以该分辨率重新打开摄像头。]]>
+      </text>
+    </sentence>
+    <sentence id="00143" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Deten la grabacion para cambiar FPS.]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Stop recording to change FPS.]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Détenez la capture pour changer de FPS.]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Behalten Sie den Zugriff bei, um FPS zu ändern.]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[请先停止录制再更改帧率。]]>
+      </text>
+    </sentence>
+    <sentence id="00144" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[FPS captura: %s]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Capture FPS: %s]]>
+      </text>
+      <text lang="French">
+        <![CDATA[FPS capture: %s]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Capture-FPS: %s]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[采集帧率：%s]]>
+      </text>
+    </sentence>
+    <sentence id="00145" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Orientacion captura: %s deg (CCW)]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Capture orientation: %s deg (CCW)]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Orientation capture: %s deg (CCW)]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Capture-Ausrichtung: %s deg (CCW)]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[采集方向：%s 度（逆时针）]]>
+      </text>
+    </sentence>
+    <sentence id="00146" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Resolucion de grabacion invalida (se requieren dimensiones pares).]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Invalid recording resolution (even dimensions required).]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Resolucion de grabacion invalida (se requieren dimensions pares).]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Ungültige Grabungsauflösung (gleiche Abmessungen erforderlich).]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[录制分辨率无效（宽高须为偶数）。]]>
+      </text>
+    </sentence>
+    <sentence id="00147" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Microfono no disponible; se graba solo video.]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Microphone unavailable; recording video only.]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Le micro n'est pas disponible ; ]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Mikrofon nicht verfügbar; ]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[麦克风不可用；仅录制视频。]]>
+      </text>
+    </sentence>
+    <sentence id="00148" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[No se pudo crear el archivo de grabacion.]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Could not create the recording file.]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Vous ne pouvez pas créer le fichier de récupération.]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Sie können das Archiv nicht erstellen.]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[无法创建录制文件。]]>
+      </text>
+    </sentence>
+    <sentence id="00149" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Error al escribir el primer frame de grabacion.]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Error writing the first recording frame.]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Erreur lors de l'écriture du premier cadre de capture.]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Fehler beim Schreiben des Grundierungsrahmens.]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[写入首个录制帧时出错。]]>
+      </text>
+    </sentence>
+    <sentence id="00150" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[No se pudo crear WAV companion; el MP4 lleva AAC igual.]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Could not create WAV companion; MP4 still has AAC.]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Vous ne pouvez pas créer un compagnon WAV ; ]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Sie können keinen WAV-Begleiter erstellen; ]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[无法创建 WAV 伴音；MP4 仍含 AAC。]]>
+      </text>
+    </sentence>
+    <sentence id="00151" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Grabacion iniciada: %s (%s FPS, audio %s Hz %sch)]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Recording started: %s (%s FPS, audio %s Hz %sch)]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Enregistrement demarre: %s (%s FPS, audio %s Hz %sch)]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Aufnahme gestartet: %s (%s FPS, Audio %s Hz %sch)]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[开始录制：%s（%s FPS，音频 %s Hz %s 声道）]]>
+      </text>
+    </sentence>
+    <sentence id="00152" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Grabacion iniciada: %s (%s FPS)]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Recording started: %s (%s FPS)]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Enregistrement demarre: %s (%s FPS)]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Aufnahme gestartet: %s (%s FPS)]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[开始录制：%s（%s FPS）]]>
+      </text>
+    </sentence>
+    <sentence id="00153" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Grabacion finalizada.]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Recording finished.]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Grabacion finalisé.]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Grabacion finalisiert.]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[录制已结束。]]>
+      </text>
+    </sentence>
+    <sentence id="00154" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Error al grabar frame; se detiene la grabacion.]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Error recording frame; recording stopped.]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Erreur dans le cadre de saisie ; ]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Fehler im Grabar-Frame; ]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[录制帧出错；已停止录制。]]>
+      </text>
+    </sentence>
+    <sentence id="00155" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[MP4 sin audio decodificable; se intenta WAV companion.]]>
+      </text>
+      <text lang="English">
+        <![CDATA[MP4 has no decodable audio; trying WAV companion.]]>
+      </text>
+      <text lang="French">
+        <![CDATA[MP4 sans audio décodifiable ; ]]>
+      </text>
+      <text lang="German">
+        <![CDATA[MP4 als Audio dekodierbar; ]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[MP4 无可用音频；尝试 WAV 伴音。]]>
+      </text>
+    </sentence>
+    <sentence id="00156" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Audio desde MP4 (AAC→PCM).]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Audio from MP4 (AAC→PCM).]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Audio depuis MP4 (AAC_PCM).]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Audio aus MP4 (AAC_PCM).]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[音频来自 MP4（AAC→PCM）。]]>
+      </text>
+    </sentence>
+    <sentence id="00157" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[OpenAL no cargo el WAV; se usara WinMM.]]>
+      </text>
+      <text lang="English">
+        <![CDATA[OpenAL did not load the WAV; using WinMM.]]>
+      </text>
+      <text lang="French">
+        <![CDATA[OpenAL ne charge pas le WAV ; ]]>
+      </text>
+      <text lang="German">
+        <![CDATA[OpenAL ist nicht im WAV-Format geladen; ]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[OpenAL 未能加载 WAV；改用 WinMM。]]>
+      </text>
+    </sentence>
+    <sentence id="00158" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[OpenAL inactivo; audio via WinMM.]]>
+      </text>
+      <text lang="English">
+        <![CDATA[OpenAL inactive; audio via WinMM.]]>
+      </text>
+      <text lang="French">
+        <![CDATA[OpenAL inactif ; ]]>
+      </text>
+      <text lang="German">
+        <![CDATA[OpenAL inaktiv; ]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[OpenAL 未启用；通过 WinMM 播放音频。]]>
+      </text>
+    </sentence>
+    <sentence id="00159" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Audio companion listo (.wav).]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Audio companion ready (.wav).]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Liste d'accompagnement audio (.wav).]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Audio-Begleitliste (.wav).]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[伴音已就绪（.wav）。]]>
+      </text>
+    </sentence>
+    <sentence id="00160" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Sin WAV companion (solo video / toma antigua).]]>
+      </text>
+      <text lang="English">
+        <![CDATA[No WAV companion (video only / older take).]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Compagnon Sin WAV (vidéo solo / toma antigua).]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Sin WAV-Begleiter (Solo-Video / Toma Antigua).]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[无 WAV 伴音（仅视频 / 旧录像）。]]>
+      </text>
+    </sentence>
+    <sentence id="00161" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[play_preview no disponible]]>
+      </text>
+      <text lang="English">
+        <![CDATA[play_preview unavailable]]>
+      </text>
+      <text lang="French">
+        <![CDATA[play_preview non disponible]]>
+      </text>
+      <text lang="German">
+        <![CDATA[play_preview nicht verfügbar]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[play_preview 不可用]]>
+      </text>
+    </sentence>
+    <sentence id="00162" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Error al abrir: %s]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Error opening: %s]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Erreur à l'ouverture : %s]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Fehler beim Abbruch: %s]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[打开失败：%s]]>
+      </text>
+    </sentence>
+    <sentence id="00163" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Video sin fotogramas: %s]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Video has no frames: %s]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Vidéo sans photos : %s]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Video ohne Fotos: %s]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[视频无帧：%s]]>
+      </text>
+    </sentence>
+    <sentence id="00164" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[No se pudo leer el primer fotograma: %s]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Could not read the first frame: %s]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Vous ne pouvez pas lire la première photo : %s]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Sie können das erste Foto nicht lesen: %s]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[无法读取首帧：%s]]>
+      </text>
+    </sentence>
+    <sentence id="00165" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Seleccionado: %s]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Selected: %s]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Sélectionné : %s]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Auswahl: %s]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[已选择：%s]]>
+      </text>
+    </sentence>
+    <sentence id="00166" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[No se pudo reproducir el audio companion.]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Could not play companion audio.]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Vous ne pouvez pas reproduire le compagnon audio.]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Sie können den Audio-Begleiter nicht wiedergeben.]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[无法播放伴音。]]>
+      </text>
+    </sentence>
+    <sentence id="00167" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Camara Monitor]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Camera Monitor]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Titre]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Titel]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[摄像头监视器]]>
+      </text>
+    </sentence>
+    <sentence id="00168" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[CAMARA EN DIRECTO]]>
+      </text>
+      <text lang="English">
+        <![CDATA[LIVE CAMERA]]>
+      </text>
+      <text lang="French">
+        <![CDATA[CAMARA EN DIRECTO]]>
+      </text>
+      <text lang="German">
+        <![CDATA[KAMARA DIREKT]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[实时摄像头]]>
+      </text>
+    </sentence>
+    <sentence id="00169" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[--x--]]>
+      </text>
+      <text lang="English">
+        <![CDATA[-- x --]]>
+      </text>
+      <text lang="French">
+        <![CDATA[-- x --]]>
+      </text>
+      <text lang="German">
+        <![CDATA[-- X --]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[--x--]]>
+      </text>
+    </sentence>
+    <sentence id="00170" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[-- FPS _ --]]>
+      </text>
+      <text lang="English">
+        <![CDATA[-- FPS · --]]>
+      </text>
+      <text lang="French">
+        <![CDATA[--FPS_--]]>
+      </text>
+      <text lang="German">
+        <![CDATA[-- FPS _ --]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[-- 第一人称射击_--]]>
+      </text>
+    </sentence>
+    <sentence id="00171" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Grabar]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Record]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Grabar]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Grabar]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[录制]]>
+      </text>
+    </sentence>
+    <sentence id="00172" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Ampliar]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Enlarge]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Amplier]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Ampliar]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[放大]]>
+      </text>
+    </sentence>
+    <sentence id="00173" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[REPRODUCCION]]>
+      </text>
+      <text lang="English">
+        <![CDATA[PLAYBACK]]>
+      </text>
+      <text lang="French">
+        <![CDATA[REPRODUCTION]]>
+      </text>
+      <text lang="German">
+        <![CDATA[REPRODUZIERUNG]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[回放]]>
+      </text>
+    </sentence>
+    <sentence id="00174" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[GRABACION]]>
+      </text>
+      <text lang="English">
+        <![CDATA[RECORDING]]>
+      </text>
+      <text lang="French">
+        <![CDATA[GRABACION]]>
+      </text>
+      <text lang="German">
+        <![CDATA[GRABACION]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[录制中]]>
+      </text>
+    </sentence>
+    <sentence id="00175" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[GRABACIONES DISPONIBLES]]>
+      </text>
+      <text lang="English">
+        <![CDATA[AVAILABLE RECORDINGS]]>
+      </text>
+      <text lang="French">
+        <![CDATA[GRABACIONS DISPONIBLES]]>
+      </text>
+      <text lang="German">
+        <![CDATA[GRABACIONES DISPONIBLES]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[可用录像]]>
+      </text>
+    </sentence>
+    <sentence id="00176" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[0 videos]]>
+      </text>
+      <text lang="English">
+        <![CDATA[0 videos]]>
+      </text>
+      <text lang="French">
+        <![CDATA[0 vidéos]]>
+      </text>
+      <text lang="German">
+        <![CDATA[0 Videos]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[0 个视频]]>
+      </text>
+    </sentence>
+    <sentence id="00177" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Fecha]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Date]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Fécha]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Fecha]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[日期]]>
+      </text>
+    </sentence>
+    <sentence id="00178" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Hora]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Time]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Hora]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Hora]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[时间]]>
+      </text>
+    </sentence>
+    <sentence id="00179" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Duracion]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Duration]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Duración]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Duracion]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[时长]]>
+      </text>
+    </sentence>
+    <sentence id="00180" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Tamano]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Size]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Taille]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Größe]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[大小]]>
+      </text>
+    </sentence>
+    <sentence id="00181" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Archivo]]>
+      </text>
+      <text lang="English">
+        <![CDATA[File]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Archives]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Archiv]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[文件]]>
+      </text>
+    </sentence>
+    <sentence id="00182" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Estado]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Status]]>
+      </text>
+      <text lang="French">
+        <![CDATA[État]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Stand]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[状态]]>
+      </text>
+    </sentence>
+    <sentence id="00183" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[FPS]]>
+      </text>
+      <text lang="English">
+        <![CDATA[FPS]]>
+      </text>
+      <text lang="French">
+        <![CDATA[FPS]]>
+      </text>
+      <text lang="German">
+        <![CDATA[FPS]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[FPS]]>
+      </text>
+    </sentence>
+    <sentence id="00184" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[0°]]>
+      </text>
+      <text lang="English">
+        <![CDATA[0°]]>
+      </text>
+      <text lang="French">
+        <![CDATA[0°]]>
+      </text>
+      <text lang="German">
+        <![CDATA[0°]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[0°]]>
+      </text>
+    </sentence>
+    <sentence id="00185" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Rotacion]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Rotation]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Rotation]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Rotation]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[旋转]]>
+      </text>
+    </sentence>
+    <sentence id="00186" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Dia]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Day]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Dia]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Durchm]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[星期]]>
+      </text>
     </sentence>
   </translations>
 </lng>
