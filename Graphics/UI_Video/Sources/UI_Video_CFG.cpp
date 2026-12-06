@@ -130,6 +130,21 @@ bool UI_VIDEO_CFG::DoVariableMapping()
   AddValue(XFILECFG_VALUETYPE_INT    , UI_VIDEOCFG_SECTION_CAPTURE, UI_VIDEOCFG_CAPTURE_HEIGHT         , &capture_height         , NL("Preferred capture height (native mode when available)"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
   AddValue(XFILECFG_VALUETYPE_BOOLEAN, UI_VIDEOCFG_SECTION_CAPTURE, UI_VIDEOCFG_CAPTURE_ALLRESOLUTIONS , &capture_allresolutions , NL("yes = show common capture sizes plus native; no = native modes only (ini-only)"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
 
+  #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+  AddRemark(UI_VIDEOCFG_SECTION_MOTION, NL("--------------------------------------------------------------------------------------------------------------------------------------------"), 0, 1);
+  AddRemark(UI_VIDEOCFG_SECTION_MOTION, NL(" Motion section: surveillance detect -> timed record (paused while recording)"), 0, 2);
+
+  AddValue(XFILECFG_VALUETYPE_BOOLEAN, UI_VIDEOCFG_SECTION_MOTION, UI_VIDEOCFG_MOTION_ENABLE              , &motion_enable               , NL("yes = arm motion surveillance when camera is live"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_INT    , UI_VIDEOCFG_SECTION_MOTION, UI_VIDEOCFG_MOTION_INTERVAL_MS         , &motion_interval_ms          , NL("Analysis interval in ms (0 = every UI frame)"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_INT    , UI_VIDEOCFG_SECTION_MOTION, UI_VIDEOCFG_MOTION_DOWNSCALE_WIDTH     , &motion_downscale_width      , NL("Max analyzer width (16..640)"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_INT    , UI_VIDEOCFG_SECTION_MOTION, UI_VIDEOCFG_MOTION_SENSITIVITY         , &motion_sensitivity          , NL("Motion sensitivity 0..100 (higher = more sensitive)"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_FLOAT  , UI_VIDEOCFG_SECTION_MOTION, UI_VIDEOCFG_MOTION_MIN_CHANGED         , &motion_min_changed          , NL("Min changed-pixel ratio 0..1 to trigger"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_INT    , UI_VIDEOCFG_SECTION_MOTION, UI_VIDEOCFG_MOTION_COOLDOWN_MS         , &motion_cooldown_ms          , NL("Anti-retrigger cooldown after a motion fire (ms)"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_INT    , UI_VIDEOCFG_SECTION_MOTION, UI_VIDEOCFG_MOTION_STARTUP_IGNORE_MS   , &motion_startup_ignore_ms    , NL("Ignore motion for N ms after arming (camera AF settle)"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_BOOLEAN, UI_VIDEOCFG_SECTION_MOTION, UI_VIDEOCFG_MOTION_RECORD_ON_DETECT    , &motion_record_on_detect     , NL("yes = start recording when motion is detected"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_INT    , UI_VIDEOCFG_SECTION_MOTION, UI_VIDEOCFG_MOTION_RECORD_DURATION_SEC , &motion_record_duration_sec  , NL("Auto-stop record after N seconds (0 = unlimited)"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  #endif
+
   return true;
 }
 
@@ -180,6 +195,18 @@ bool UI_VIDEO_CFG::DoDefault()
   capture_width                         = UI_VIDEOCFG_CAPTURE_WIDTH_DEFAULT;
   capture_height                        = UI_VIDEOCFG_CAPTURE_HEIGHT_DEFAULT;
   capture_allresolutions                = UI_VIDEOCFG_CAPTURE_ALLRESOLUTIONS_DEFAULT;
+
+  #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+  motion_enable                         = UI_VIDEOCFG_MOTION_ENABLE_DEFAULT;
+  motion_interval_ms                    = UI_VIDEOCFG_MOTION_INTERVAL_MS_DEFAULT;
+  motion_downscale_width                = UI_VIDEOCFG_MOTION_DOWNSCALE_WIDTH_DEFAULT;
+  motion_sensitivity                    = UI_VIDEOCFG_MOTION_SENSITIVITY_DEFAULT;
+  motion_min_changed                    = UI_VIDEOCFG_MOTION_MIN_CHANGED_DEFAULT;
+  motion_cooldown_ms                    = UI_VIDEOCFG_MOTION_COOLDOWN_MS_DEFAULT;
+  motion_startup_ignore_ms              = UI_VIDEOCFG_MOTION_STARTUP_IGNORE_MS_DEFAULT;
+  motion_record_on_detect               = UI_VIDEOCFG_MOTION_RECORD_ON_DETECT_DEFAULT;
+  motion_record_duration_sec            = UI_VIDEOCFG_MOTION_RECORD_DURATION_SEC_DEFAULT;
+  #endif
 
   //------------------------------------------------------------------------------
 
@@ -329,6 +356,283 @@ void UI_VIDEO_CFG::SetCaptureAllResolutions(bool enable)
 }
 
 
+#ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO_CFG::GetMotionEnable()
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO_CFG::GetMotionEnable()
+{
+  return motion_enable;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void UI_VIDEO_CFG::SetMotionEnable(bool enable)
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+void UI_VIDEO_CFG::SetMotionEnable(bool enable)
+{
+  motion_enable = enable;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         int UI_VIDEO_CFG::GetMotionIntervalMs()
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+int UI_VIDEO_CFG::GetMotionIntervalMs()
+{
+  return motion_interval_ms;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void UI_VIDEO_CFG::SetMotionIntervalMs(int ms)
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+void UI_VIDEO_CFG::SetMotionIntervalMs(int ms)
+{
+  motion_interval_ms = ms;
+  NormalizeMotionValues();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         int UI_VIDEO_CFG::GetMotionDownscaleWidth()
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+int UI_VIDEO_CFG::GetMotionDownscaleWidth()
+{
+  return motion_downscale_width;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void UI_VIDEO_CFG::SetMotionDownscaleWidth(int width)
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+void UI_VIDEO_CFG::SetMotionDownscaleWidth(int width)
+{
+  motion_downscale_width = width;
+  NormalizeMotionValues();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         int UI_VIDEO_CFG::GetMotionSensitivity()
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+int UI_VIDEO_CFG::GetMotionSensitivity()
+{
+  return motion_sensitivity;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void UI_VIDEO_CFG::SetMotionSensitivity(int sensitivity)
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+void UI_VIDEO_CFG::SetMotionSensitivity(int sensitivity)
+{
+  motion_sensitivity = sensitivity;
+  NormalizeMotionValues();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         float UI_VIDEO_CFG::GetMotionMinChanged()
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+float UI_VIDEO_CFG::GetMotionMinChanged()
+{
+  return motion_min_changed;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void UI_VIDEO_CFG::SetMotionMinChanged(float ratio)
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+void UI_VIDEO_CFG::SetMotionMinChanged(float ratio)
+{
+  motion_min_changed = ratio;
+  NormalizeMotionValues();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         int UI_VIDEO_CFG::GetMotionCooldownMs()
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+int UI_VIDEO_CFG::GetMotionCooldownMs()
+{
+  return motion_cooldown_ms;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void UI_VIDEO_CFG::SetMotionCooldownMs(int ms)
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+void UI_VIDEO_CFG::SetMotionCooldownMs(int ms)
+{
+  motion_cooldown_ms = ms;
+  NormalizeMotionValues();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         int UI_VIDEO_CFG::GetMotionStartupIgnoreMs()
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+int UI_VIDEO_CFG::GetMotionStartupIgnoreMs()
+{
+  return motion_startup_ignore_ms;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void UI_VIDEO_CFG::SetMotionStartupIgnoreMs(int ms)
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+void UI_VIDEO_CFG::SetMotionStartupIgnoreMs(int ms)
+{
+  motion_startup_ignore_ms = ms;
+  NormalizeMotionValues();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO_CFG::GetMotionRecordOnDetect()
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO_CFG::GetMotionRecordOnDetect()
+{
+  return motion_record_on_detect;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void UI_VIDEO_CFG::SetMotionRecordOnDetect(bool enable)
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+void UI_VIDEO_CFG::SetMotionRecordOnDetect(bool enable)
+{
+  motion_record_on_detect = enable;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         int UI_VIDEO_CFG::GetMotionRecordDurationSec()
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+int UI_VIDEO_CFG::GetMotionRecordDurationSec()
+{
+  return motion_record_duration_sec;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void UI_VIDEO_CFG::SetMotionRecordDurationSec(int seconds)
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+void UI_VIDEO_CFG::SetMotionRecordDurationSec(int seconds)
+{
+  motion_record_duration_sec = seconds;
+  NormalizeMotionValues();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO_CFG::NormalizeMotionValues()
+* @brief      Clamps motion surveillance settings to safe ranges.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO_CFG::NormalizeMotionValues()
+{
+  bool changed = false;
+
+  int interval = motion_interval_ms;
+  if(interval < 0) interval = 0;
+  if(interval > 10000) interval = 10000;
+  if(interval != motion_interval_ms) { motion_interval_ms = interval; changed = true; }
+
+  int dw = motion_downscale_width;
+  if(dw < 16) dw = 16;
+  if(dw > 640) dw = 640;
+  if(dw != motion_downscale_width) { motion_downscale_width = dw; changed = true; }
+
+  int sens = motion_sensitivity;
+  if(sens < 0) sens = 0;
+  if(sens > 100) sens = 100;
+  if(sens != motion_sensitivity) { motion_sensitivity = sens; changed = true; }
+
+  float ratio = motion_min_changed;
+  if(ratio < 0.0f) ratio = 0.0f;
+  if(ratio > 1.0f) ratio = 1.0f;
+  if(ratio != motion_min_changed) { motion_min_changed = ratio; changed = true; }
+
+  int cool = motion_cooldown_ms;
+  if(cool < 0) cool = 0;
+  if(cool > 600000) cool = 600000;
+  if(cool != motion_cooldown_ms) { motion_cooldown_ms = cool; changed = true; }
+
+  int startup = motion_startup_ignore_ms;
+  if(startup < 0) startup = 0;
+  if(startup > 600000) startup = 600000;
+  if(startup != motion_startup_ignore_ms) { motion_startup_ignore_ms = startup; changed = true; }
+
+  int dur = motion_record_duration_sec;
+  if(dur < 0) dur = 0;
+  if(dur > 86400) dur = 86400;
+  if(dur != motion_record_duration_sec) { motion_record_duration_sec = dur; changed = true; }
+
+  return changed;
+}
+
+#endif // DIO_CAMERA_MOTIONDETECT_ACTIVE
+
+
 /**-------------------------------------------------------------------------------------------------------------------
 *
 * @fn         bool UI_VIDEO_CFG::NormalizeCaptureValues()
@@ -364,6 +668,10 @@ bool UI_VIDEO_CFG::NormalizeCaptureValues()
   if(h > 4320) h = 4320;
   if(w != capture_width)  { capture_width  = w; changed = true; }
   if(h != capture_height) { capture_height = h; changed = true; }
+
+  #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+  if(NormalizeMotionValues()) changed = true;
+  #endif
 
   return changed;
 }
@@ -425,4 +733,16 @@ void UI_VIDEO_CFG::Clean()
   capture_width          = UI_VIDEOCFG_CAPTURE_WIDTH_DEFAULT;
   capture_height         = UI_VIDEOCFG_CAPTURE_HEIGHT_DEFAULT;
   capture_allresolutions = UI_VIDEOCFG_CAPTURE_ALLRESOLUTIONS_DEFAULT;
+
+  #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+  motion_enable              = UI_VIDEOCFG_MOTION_ENABLE_DEFAULT;
+  motion_interval_ms         = UI_VIDEOCFG_MOTION_INTERVAL_MS_DEFAULT;
+  motion_downscale_width     = UI_VIDEOCFG_MOTION_DOWNSCALE_WIDTH_DEFAULT;
+  motion_sensitivity         = UI_VIDEOCFG_MOTION_SENSITIVITY_DEFAULT;
+  motion_min_changed         = UI_VIDEOCFG_MOTION_MIN_CHANGED_DEFAULT;
+  motion_cooldown_ms          = UI_VIDEOCFG_MOTION_COOLDOWN_MS_DEFAULT;
+  motion_startup_ignore_ms    = UI_VIDEOCFG_MOTION_STARTUP_IGNORE_MS_DEFAULT;
+  motion_record_on_detect    = UI_VIDEOCFG_MOTION_RECORD_ON_DETECT_DEFAULT;
+  motion_record_duration_sec = UI_VIDEOCFG_MOTION_RECORD_DURATION_SEC_DEFAULT;
+  #endif
 }

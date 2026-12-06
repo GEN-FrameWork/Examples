@@ -1327,5 +1327,56 @@
         <![CDATA[星期]]>
       </text>
     </sentence>
+    <sentence id="00187" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Modo vigilancia]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Surveillance mode]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Mode surveillance]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Ueberwachungsmodus]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[监控模式]]>
+      </text>
+    </sentence>
+    <sentence id="00188" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Vigilancia]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Watch]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Surveillance]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Wache]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[监控]]>
+      </text>
+    </sentence>
+    <sentence id="00189" fixed="0">
+      <text lang="Spanish">
+        <![CDATA[Movimiento detectado]]>
+      </text>
+      <text lang="English">
+        <![CDATA[Motion detected]]>
+      </text>
+      <text lang="French">
+        <![CDATA[Mouvement detecte]]>
+      </text>
+      <text lang="German">
+        <![CDATA[Bewegung erkannt]]>
+      </text>
+      <text lang="Chinese">
+        <![CDATA[检测到运动]]>
+      </text>
+    </sentence>
   </translations>
 </lng>

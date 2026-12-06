@@ -29,6 +29,7 @@
   <color name="color_select">33,58,105</color>
   <color name="color_active">58,111,168,255</color>
   <color name="color_live">77,206,149,255</color>
+  <color name="color_surveillance">255,140,40,255</color>
   <color name="color_ink">236,240,245,255</color>
   <color name="color_muted">150,162,178,255</color>
   <color name="color_preview">12,16,22,255</color>
@@ -59,6 +60,9 @@
                overflow="hidden" visible="false"
                border-width="0" color="color_panel"></element>
       <element name="live_title" type="text" xpos="16" ypos="419" sizefont="11" color="color_muted">#[TRANSLATE_168]</element>
+      <!-- Orange LED + blinking label, laid out left of live_badge in UI_AlignHeaderStatuses. -->
+      <element name="live_surveillance" type="text" xpos="360" ypos="419" sizefont="11" color="color_surveillance"
+               visible="false" blink="1000">#[TRANSLATE_187]</element>
       <element name="live_badge" type="text" xpos="514" ypos="419" sizefont="11" color="color_live">#[TRANSLATE_119]</element>
 
       <!-- Preview below header; meta pills painted on the image after blit. -->

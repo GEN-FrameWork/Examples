@@ -49,6 +49,29 @@
 #define UI_VIDEOCFG_CAPTURE_HEIGHT_DEFAULT      480
 #define UI_VIDEOCFG_CAPTURE_ALLRESOLUTIONS_DEFAULT  false
 
+#ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+#define UI_VIDEOCFG_SECTION_MOTION              NL("motion")
+#define UI_VIDEOCFG_MOTION_ENABLE               NL("enable")
+#define UI_VIDEOCFG_MOTION_INTERVAL_MS          NL("interval_ms")
+#define UI_VIDEOCFG_MOTION_DOWNSCALE_WIDTH      NL("downscale_width")
+#define UI_VIDEOCFG_MOTION_SENSITIVITY          NL("sensitivity")
+#define UI_VIDEOCFG_MOTION_MIN_CHANGED          NL("min_changed")
+#define UI_VIDEOCFG_MOTION_COOLDOWN_MS          NL("cooldown_ms")
+#define UI_VIDEOCFG_MOTION_STARTUP_IGNORE_MS   NL("startup_ignore_ms")
+#define UI_VIDEOCFG_MOTION_RECORD_ON_DETECT     NL("record_on_detect")
+#define UI_VIDEOCFG_MOTION_RECORD_DURATION_SEC  NL("record_duration_sec")
+
+#define UI_VIDEOCFG_MOTION_ENABLE_DEFAULT              false
+#define UI_VIDEOCFG_MOTION_INTERVAL_MS_DEFAULT         250
+#define UI_VIDEOCFG_MOTION_DOWNSCALE_WIDTH_DEFAULT     160
+#define UI_VIDEOCFG_MOTION_SENSITIVITY_DEFAULT         40
+#define UI_VIDEOCFG_MOTION_MIN_CHANGED_DEFAULT         0.02f
+#define UI_VIDEOCFG_MOTION_COOLDOWN_MS_DEFAULT         5000
+#define UI_VIDEOCFG_MOTION_STARTUP_IGNORE_MS_DEFAULT   5000
+#define UI_VIDEOCFG_MOTION_RECORD_ON_DETECT_DEFAULT    false
+#define UI_VIDEOCFG_MOTION_RECORD_DURATION_SEC_DEFAULT 180
+#endif
+
 /*---- CLASS ---------------------------------------------------------------------------------------------------------*/
 
 class UI_VIDEO_CFG : public APPFLOWCFG
@@ -77,6 +100,37 @@ class UI_VIDEO_CFG : public APPFLOWCFG
     bool                            GetCaptureAllResolutions                ();
     void                            SetCaptureAllResolutions                (bool enable);
 
+    #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+    bool                            GetMotionEnable                         ();
+    void                            SetMotionEnable                         (bool enable);
+
+    int                             GetMotionIntervalMs                     ();
+    void                            SetMotionIntervalMs                     (int ms);
+
+    int                             GetMotionDownscaleWidth                 ();
+    void                            SetMotionDownscaleWidth                 (int width);
+
+    int                             GetMotionSensitivity                    ();
+    void                            SetMotionSensitivity                    (int sensitivity);
+
+    float                           GetMotionMinChanged                     ();
+    void                            SetMotionMinChanged                     (float ratio);
+
+    int                             GetMotionCooldownMs                     ();
+    void                            SetMotionCooldownMs                     (int ms);
+
+    int                             GetMotionStartupIgnoreMs                ();
+    void                            SetMotionStartupIgnoreMs                (int ms);
+
+    bool                            GetMotionRecordOnDetect                 ();
+    void                            SetMotionRecordOnDetect                 (bool enable);
+
+    int                             GetMotionRecordDurationSec              ();
+    void                            SetMotionRecordDurationSec              (int seconds);
+
+    bool                            NormalizeMotionValues                   ();
+    #endif
+
     bool                            NormalizeCaptureValues                  ();
 
   private:
@@ -96,6 +150,18 @@ class UI_VIDEO_CFG : public APPFLOWCFG
     int                             capture_width;          // preferred capture width
     int                             capture_height;         // preferred capture height
     bool                            capture_allresolutions; // ini-only: merge common presets into res combo
+
+    #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+    bool                            motion_enable;              // surveillance analyzer armed when camera is live
+    int                             motion_interval_ms;         // analysis interval
+    int                             motion_downscale_width;     // analyzer max width
+    int                             motion_sensitivity;         // 0..100
+    float                           motion_min_changed;         // 0..1 changed-pixel ratio
+    int                             motion_cooldown_ms;         // anti-retrigger
+    int                             motion_startup_ignore_ms;   // ignore motion after arm (AF settle)
+    bool                            motion_record_on_detect;    // start recording when motion fires
+    int                             motion_record_duration_sec; // clip length; 0 = unlimited
+    #endif
 };
 
 

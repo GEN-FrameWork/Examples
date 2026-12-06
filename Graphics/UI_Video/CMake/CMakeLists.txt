@@ -41,6 +41,7 @@ option(APPFLOW_CFG_LOG_FEATURE                                  "Application Flo
 
 option(DIO_FEATURE                                              "Data Input/Output"                                       ON )
 option(DIO_CAMERA_FEATURE                                       "Data Input/Output Camera"                                ON )
+option(DIO_CAMERA_MOTIONDETECT_FEATURE                          "Camera motion detect (decoupled analyzer)"               ON )
 option(DIO_MIC_FEATURE                                          "Data Input/Output Mic (capture)"                         ON )
 
 option(GRP_FEATURE                                              "Graphics"                                                ON )

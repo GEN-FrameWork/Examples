@@ -189,6 +189,9 @@ class DIOCAMERAFRAME;
 class DIOCAMERARESOLUTION;
 class DIOCAMERAENUMDEVICES;
 class DIOCAMERADEVICE;
+#ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+class DIOCAMERAMOTIONDETECT;
+#endif
 class DIOMIC;
 class DIOMICCONFIG;
 
@@ -273,6 +276,9 @@ class UI_VIDEO : public APPFLOWGRAPHICS, public XFSMACHINE
     bool                            UI_ConsoleWipeRect                      (double left, double top, double right, double bottom, double pad = 8.0);
     int                             UI_RecsHitTest                          (int screen_x, int screen_y);
     bool                            UI_AlignHeaderStatuses                  ();
+    #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+    bool                            UI_UpdateSurveillanceChrome             ();
+    #endif
     bool                            UI_UpdatePreviewOverlays                ();
     bool                            UI_DrawPreviewOverlays                  ();
     bool                            UI_UpdateStatus                         ();
@@ -317,6 +323,14 @@ class UI_VIDEO : public APPFLOWGRAPHICS, public XFSMACHINE
     bool                            Camera_UpdateRecord                     ();
     bool                            Camera_MarkFrameAlive                   ();
     bool                            Camera_IsStreamStalled                  ();
+
+    #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+    bool                            Camera_MotionCreate                     ();
+    bool                            Camera_MotionDestroy                    ();
+    bool                            Camera_MotionApplyCFG                   ();
+    bool                            Camera_MotionArmSurveillance            ();
+    bool                            Camera_MotionUpdate                     ();
+    #endif
 
     bool                            Mic_StartForRecord                      ();
     bool                            Mic_StopForRecord                       ();
@@ -450,6 +464,11 @@ class UI_VIDEO : public APPFLOWGRAPHICS, public XFSMACHINE
     GRPVIDEOFILE*                   recordfile;
     bool                            recording;
     XQWORD                          record_next_ms;         // next media time slot to stamp (1/fps pacing)
+    #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+    XDWORD                          record_duration_sec;    // 0 = unlimited; else auto-stop after N seconds
+    bool                            record_from_motion;     // this take was started by motion detect
+    DIOCAMERAMOTIONDETECT*          motiondetect;           // owned; optional surveillance analyzer
+    #endif
 
     DIOMIC*                         mic;
     DIOMICCONFIG*                   micconfig;

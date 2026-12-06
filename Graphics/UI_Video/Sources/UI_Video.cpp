@@ -71,6 +71,9 @@
 #include "DIOCameraDevice.h"
 #include "DIOCameraEnumDevices.h"
 #include "DIOCameraFrame.h"
+#ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+#include "DIOCameraMotionDetect.h"
+#endif
 #endif
 
 #ifdef DIO_MIC_ACTIVE
@@ -264,6 +267,11 @@ bool UI_VIDEO::AppProc_Ini()
   // [capture] fps + orient_ccw from ui_video.ini (defaults applied in UI_VIDEO_CFG::DoDefault).
   camera_orient_ccw = Camera_GetCaptureOrientCCW();
 
+  #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+  Camera_MotionCreate();
+  Camera_MotionApplyCFG();
+  #endif
+
   SetEvent(UI_VIDEO_XFSMEVENT_INI);
 
   return true;
@@ -345,6 +353,9 @@ bool UI_VIDEO::AppProc_Update()
                                                   Camera_HotplugUpdate();
                                                 }
                                               if(recording) Camera_UpdateRecord();
+                                              #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+                                               else         Camera_MotionUpdate();
+                                              #endif
                                               DrawFrame();
                                               GetMainScreen()->UpdateViewports();
 
@@ -392,6 +403,9 @@ bool UI_VIDEO::AppProc_End()
 
   Camera_StopRecord();
   Camera_Close();
+  #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+  Camera_MotionDestroy();
+  #endif
   Videos_Close();
 
   Ini_UserInterface(false);
@@ -870,6 +884,15 @@ bool UI_VIDEO::UI_BindElements()
 
   UI_SetFooterBrandVersion();
   UI_InitAppConsole();
+  #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+  UI_UpdateSurveillanceChrome();
+  #else
+  {
+    // Layout still lists the surveillance badge; hide it when the feature is not compiled.
+    UI_ELEMENT* surv = GEN_USERINTERFACE.Element_Get(NL("live_surveillance"), UI_ELEMENT_TYPE_TEXT);
+    if(surv) surv->SetVisible(false);
+  }
+  #endif
   UI_AlignHeaderStatuses();
   Preview_CaptureSlots();
 
@@ -1950,8 +1973,9 @@ bool UI_VIDEO::UI_AlignHeaderStatuses()
     skin = (UI_SKINCANVAS*)layout->GetSkin();
 
   const double margin_r = 16.0;
+  const double led_reserve = 14.0;
 
-  // Right-align status; leave 14px on the left for the canvas-drawn LED.
+  // Right-align camera badge; leave room on the left for its LED.
   UI_ELEMENT_TEXT* badge = (UI_ELEMENT_TEXT*)GEN_USERINTERFACE.Element_Get(NL("live_badge"), UI_ELEMENT_TYPE_TEXT);
   UI_ELEMENT* livepanel = GEN_USERINTERFACE.Element_Get(NL("panel_live"), UI_ELEMENT_TYPE_FORM);
   if(badge && livepanel && badge->GetBoundaryLine() && badge->GetText())
@@ -1964,7 +1988,6 @@ bool UI_VIDEO::UI_AlignHeaderStatuses()
       double tw = skin ? skin->GetWidthString(badge->GetText()->Get(), sf) : (double)badge->GetText()->GetSize() * (double)sf * 0.55;
       if(tw < 24.0) tw = 24.0;
 
-      const double led_reserve = 14.0;
       double badge_x = fw - margin_r - tw;
       if(badge_x < 16.0 + led_reserve) badge_x = 16.0 + led_reserve;
 
@@ -1973,6 +1996,30 @@ bool UI_VIDEO::UI_AlignHeaderStatuses()
       badge->SetIntrinsicWidth(tw + 2.0);
       badge->SetXPosition(livepanel->GetXPosition() + badge_x);
       GEN_USERINTERFACE.Elements_SetToRedraw(badge);
+
+      #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+      // Surveillance label sits left of the camera LED (same header baseline).
+      UI_ELEMENT_TEXT* surv = (UI_ELEMENT_TEXT*)GEN_USERINTERFACE.Element_Get(NL("live_surveillance"), UI_ELEMENT_TYPE_TEXT);
+      if(surv && surv->IsVisible() && surv->GetBoundaryLine() && surv->GetText())
+        {
+          const double gap_between = 12.0;
+          XDWORD ssf = surv->GetSizeFont();
+          if(ssf < 1) ssf = 11;
+          double stw = skin ? skin->GetWidthString(surv->GetText()->Get(), ssf)
+                            : (double)surv->GetText()->GetSize() * (double)ssf * 0.55;
+          if(stw < 24.0) stw = 24.0;
+
+          double surv_right = badge_x - led_reserve - gap_between;
+          double surv_x = surv_right - stw;
+          if(surv_x < 16.0 + led_reserve) surv_x = 16.0 + led_reserve;
+
+          surv->GetBoundaryLine()->x     = surv_x;
+          surv->GetBoundaryLine()->width = stw + 2.0;
+          surv->SetIntrinsicWidth(stw + 2.0);
+          surv->SetXPosition(livepanel->GetXPosition() + surv_x);
+          GEN_USERINTERFACE.Elements_SetToRedraw(surv);
+        }
+      #endif
     }
 
   UI_ELEMENT_TEXT* playstatus = (UI_ELEMENT_TEXT*)GEN_USERINTERFACE.Element_Get(NL("play_status"), UI_ELEMENT_TYPE_TEXT);
@@ -1999,6 +2046,53 @@ bool UI_VIDEO::UI_AlignHeaderStatuses()
 
   return true;
 }
+
+
+#ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::UI_UpdateSurveillanceChrome()
+* @brief      Shows/hides the orange surveillance-mode header badge (GEN blink=1000).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::UI_UpdateSurveillanceChrome()
+{
+  UI_ELEMENT_TEXT* surv = (UI_ELEMENT_TEXT*)GEN_USERINTERFACE.Element_Get(NL("live_surveillance"), UI_ELEMENT_TYPE_TEXT);
+  if(!surv) return false;
+
+  const bool show = APPFLOW_CFG.GetMotionEnable() && (enlarge_mode == UI_VIDEO_ENLARGE_NONE);
+
+  if(show)
+    {
+      UI_SetText(NL("live_surveillance"), TL(UI_VIDEO_TRANSLATEID_UI_VIDEO_MODO_VIGILANCIA));
+      if(surv->GetColor())
+        {
+          surv->GetColor()->SetFromString(NL("255,140,40,255"));
+          surv->SetColorSet(true);
+        }
+      if(!surv->IsBlinking()) surv->SetBlink(1000);
+      if(!surv->IsVisible())
+        {
+          surv->SetVisible(true);
+          GEN_USERINTERFACE.Elements_SetToRedraw(surv);
+        }
+    }
+   else
+    {
+      if(surv->IsBlinking()) surv->SetBlink(0);
+      if(surv->IsVisible())
+        {
+          surv->SetVisible(false);
+          GEN_USERINTERFACE.Elements_SetToRedraw(surv);
+        }
+    }
+
+  return true;
+}
+
+#endif // DIO_CAMERA_MOTIONDETECT_ACTIVE
 
 
 /**-------------------------------------------------------------------------------------------------------------------
@@ -2139,10 +2233,12 @@ bool UI_VIDEO::UI_DrawPreviewOverlays()
       play_y = preview_playback->GetYPosition() - play_h;
     }
 
-  // Green/red LED to the left of "Camara Conectada" (form dots painted black inside panels).
+  // Header LEDs (form dots stay black inside panels; these are painted on the UI pass).
   {
+    const double led_r = 4.0;
+
     UI_ELEMENT_TEXT* badge = (UI_ELEMENT_TEXT*)GEN_USERINTERFACE.Element_Get(NL("live_badge"), UI_ELEMENT_TYPE_TEXT);
-    if(badge)
+    if(badge && badge->IsVisible())
       {
         bool camok = false;
         #ifdef DIO_CAMERA_ACTIVE
@@ -2151,7 +2247,6 @@ bool UI_VIDEO::UI_DrawPreviewOverlays()
         GRP2DCOLOR_RGBA8 ledcol = camok ? GRP2DCOLOR_RGBA8(77, 206, 149, 255)
                                         : GRP2DCOLOR_RGBA8(196, 64, 64, 255);
         // Optical mid of Latin caption _ 0.28_sizefont above VectorFont baseline (LED centered on glyphs).
-        const double led_r   = 4.0;
         const double sf      = (double)((badge->GetSizeFont() > 0) ? badge->GetSizeFont() : 11);
         const double optical = sf * 0.28;
         double cx = badge->GetXPosition() - 6.0 - led_r;
@@ -2160,6 +2255,22 @@ bool UI_VIDEO::UI_DrawPreviewOverlays()
         canvas->SetLineColor(&ledcol);
         canvas->Circle(cx, cy, led_r, true);
       }
+
+    #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+    // Orange LED left of surveillance label; follow GEN blink so LED and text vanish together.
+    UI_ELEMENT_TEXT* surv = (UI_ELEMENT_TEXT*)GEN_USERINTERFACE.Element_Get(NL("live_surveillance"), UI_ELEMENT_TYPE_TEXT);
+    if(surv && surv->IsVisible() && (!surv->IsBlinking() || surv->GetStateBlink()))
+      {
+        GRP2DCOLOR_RGBA8 ledcol(255, 140, 40, 255);
+        const double sf      = (double)((surv->GetSizeFont() > 0) ? surv->GetSizeFont() : 11);
+        const double optical = sf * 0.28;
+        double cx = surv->GetXPosition() - 6.0 - led_r;
+        double cy = surv->GetYPosition() - optical;
+        canvas->SetFillColor(&ledcol);
+        canvas->SetLineColor(&ledcol);
+        canvas->Circle(cx, cy, led_r, true);
+      }
+    #endif
   }
 
   // Meta pills on the video image only.
@@ -2269,6 +2380,9 @@ bool UI_VIDEO::UI_UpdateStatus()
     }
   UI_SetText(NL("live_res"), res.Get());
   Camera_UpdateCaptureChrome();
+  #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+  UI_UpdateSurveillanceChrome();
+  #endif
 
   XCHAR* playlabel = TL(UI_VIDEO_TRANSLATEID_UI_VIDEO_STOP);
   if(preview_playback)
@@ -2853,7 +2967,11 @@ bool UI_VIDEO::UI_ApplyEnlargeLayout()
   hide_el(NL("col_h_estado"));
 
   XCHAR* live_chrome[] = {
-      NL("live_title"), NL("live_badge"), NL("live_hdr"),
+      NL("live_title"), NL("live_badge"),
+      #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+      NL("live_surveillance"),
+      #endif
+      NL("live_hdr"),
       NL("live_ov_cam"), NL("live_ov_res"), NL("live_meta"), NL("live_res"),
       NL("combo_cameras"), NL("combo_cam_res"),
       NL("btn_cam_fps"), NL("btn_cam_rot"),
@@ -3067,6 +3185,9 @@ bool UI_VIDEO::UI_RestoreNormalLayout()
       UI_ELEMENT* el = GEN_USERINTERFACE.Element_Get(show_again[c], UI_ELEMENT_TYPE_UNKNOWN);
       if(el) el->SetVisible(true);
     }
+  #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+  UI_UpdateSurveillanceChrome();
+  #endif
 
   cam_slot_x = cam_slot_normal_x; cam_slot_y = cam_slot_normal_y;
   cam_slot_w = cam_slot_normal_w; cam_slot_h = cam_slot_normal_h;
@@ -4582,6 +4703,10 @@ bool UI_VIDEO::Camera_OpenSelected()
         }
     }
 
+  #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+  Camera_MotionArmSurveillance();
+  #endif
+
   return true;
 
   #else
@@ -4606,6 +4731,10 @@ bool UI_VIDEO::Camera_Close()
   #ifdef DIO_CAMERA_ACTIVE
 
   Camera_StopRecord();
+
+  #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+  if(motiondetect) motiondetect->SetEnabled(false);
+  #endif
 
   if(camera)
     {
@@ -5475,9 +5604,19 @@ bool UI_VIDEO::Camera_StartRecord()
     record_next_ms = (XQWORD)(1000 / fps);
   }
 
+  #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+  // Pause motion analysis for the whole take (surveillance re-arms on StopRecord).
+  if(motiondetect) motiondetect->SetEnabled(false);
+  #endif
+
   Mic_UpdateRecord();
 
+  #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+  XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, NL("[UI_Video] Recording -> %s%s"), outpath.Get(),
+                    record_from_motion ? NL(" [motion]") : NL(""));
+  #else
   XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, NL("[UI_Video] Recording -> %s"), outpath.Get());
+  #endif
   {
     XSTRING fps_s;
     fps_s.Format(NL("%u"), Camera_GetCaptureFPS());
@@ -5538,10 +5677,17 @@ bool UI_VIDEO::Camera_StopRecord()
     }
 
   recording = false;
+  #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+  record_from_motion = false;
+  #endif
   UI_UpdateTransportChrome();
 
   UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_GREEN, UI_VIDEO_TRANSLATEID_UI_VIDEO_GRABACION_FINALIZADA);
   Videos_RefreshList();
+
+  #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+  Camera_MotionArmSurveillance();
+  #endif
 
   return true;
 }
@@ -5561,6 +5707,21 @@ bool UI_VIDEO::Camera_UpdateRecord()
   #ifdef DIO_CAMERA_ACTIVE
 
   if(!recording || !recordfile || !camera || !record_timer) return false;
+
+  #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+  // Timed clip: wall-clock duration from record_timer (also used for frame pacing).
+  if(record_duration_sec > 0)
+    {
+      const XQWORD limit_ms = (XQWORD)record_duration_sec * 1000ULL;
+      if(record_timer->GetMeasureMilliSeconds() >= limit_ms)
+        {
+          XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, NL("[UI_Video] Record duration %u s elapsed - stop + surveillance"),
+                            record_duration_sec);
+          Camera_StopRecord();
+          return true;
+        }
+    }
+  #endif
 
   XDWORD fps = Camera_GetCaptureFPS();
   if(!fps) fps = UI_VIDEO_CAM_DEFAULT_FPS;
@@ -5607,6 +5768,181 @@ bool UI_VIDEO::Camera_UpdateRecord()
 
   #endif
 }
+
+
+#ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Camera_MotionCreate()
+* @brief      Allocates the optional motion detector (camera package, app-owned).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_MotionCreate()
+{
+  #ifdef DIO_CAMERA_ACTIVE
+
+  if(motiondetect) return true;
+  motiondetect = GEN_NEW DIOCAMERAMOTIONDETECT();
+  return (motiondetect != NULL);
+
+  #else
+
+  return false;
+
+  #endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Camera_MotionDestroy()
+* @brief      Releases the motion detector.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_MotionDestroy()
+{
+  #ifdef DIO_CAMERA_ACTIVE
+
+  if(motiondetect)
+    {
+      GEN_DELETE motiondetect;
+      motiondetect = NULL;
+    }
+
+  return true;
+
+  #else
+
+  return true;
+
+  #endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Camera_MotionApplyCFG()
+* @brief      Pushes [motion] INI settings into the detector and record duration policy.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_MotionApplyCFG()
+{
+  #ifdef DIO_CAMERA_ACTIVE
+
+  record_duration_sec = (XDWORD)APPFLOW_CFG.GetMotionRecordDurationSec();
+
+  if(!motiondetect) return false;
+
+  motiondetect->SetAnalysisIntervalMs((XDWORD)APPFLOW_CFG.GetMotionIntervalMs());
+  motiondetect->SetDownscaleMaxWidth((XDWORD)APPFLOW_CFG.GetMotionDownscaleWidth());
+  motiondetect->SetSensitivity((XBYTE)APPFLOW_CFG.GetMotionSensitivity());
+  motiondetect->SetMinChangedRatio(APPFLOW_CFG.GetMotionMinChanged());
+  motiondetect->SetCooldownMs((XDWORD)APPFLOW_CFG.GetMotionCooldownMs());
+  motiondetect->SetStartupIgnoreMs((XDWORD)APPFLOW_CFG.GetMotionStartupIgnoreMs());
+
+  if(!recording) Camera_MotionArmSurveillance();
+   else          motiondetect->SetEnabled(false);
+
+  return true;
+
+  #else
+
+  return false;
+
+  #endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Camera_MotionArmSurveillance()
+* @brief      Enables detection when CFG says so and camera is live (not while recording).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_MotionArmSurveillance()
+{
+  #ifdef DIO_CAMERA_ACTIVE
+
+  if(!motiondetect) return false;
+  if(recording) 
+    {
+      motiondetect->SetEnabled(false);
+      return false;
+    }
+
+  const bool arm = APPFLOW_CFG.GetMotionEnable() && camera && camera->IsActive();
+  motiondetect->Reset();
+  motiondetect->SetEnabled(arm);
+
+  if(arm)
+    {
+      XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, NL("[UI_Video] Motion surveillance armed"));
+    }
+
+  return arm;
+
+  #else
+
+  return false;
+
+  #endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_VIDEO::Camera_MotionUpdate()
+* @brief      Feeds the latest camera frame into the detector; starts record on trigger.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_VIDEO::Camera_MotionUpdate()
+{
+  #ifdef DIO_CAMERA_ACTIVE
+
+  if(recording) return false;
+  if(!motiondetect || !motiondetect->GetEnabled()) return false;
+  if(!camera || !camera->IsActive()) return false;
+
+  DIOCAMERAFRAME frame;
+  if(!camera->GetLastFrame(frame)) return false;
+  if(!frame.GetBuffer() || !frame.GetBuffer()->GetSize()) return false;
+  if(frame.GetPixelFormat() != DIOCAMERA_PIXELFORMAT_RGB24) return false;
+  if(frame.GetSequence() == cameralastseq) return false;
+
+  if(!motiondetect->ProcessFrame(frame)) return false;
+
+  XTRACE_PRINTCOLOR(XTRACE_COLOR_PURPLE, NL("[UI_Video] Motion detected (score=%.3f)"),
+                    motiondetect->GetLastMotionScore());
+  UI_ConsoleLog(UI_ELEMENT_CONSOLE_COLOR_PURPLE, UI_VIDEO_TRANSLATEID_UI_VIDEO_MOVIMIENTO_DETECTADO);
+
+  if(!APPFLOW_CFG.GetMotionRecordOnDetect()) return true;
+
+  XTRACE_PRINTCOLOR(XTRACE_COLOR_PURPLE, NL("[UI_Video] Motion record_on_detect - start record"));
+
+  record_from_motion = true;
+  if(!Camera_StartRecord())
+    {
+      record_from_motion = false;
+      Camera_MotionArmSurveillance();
+      return false;
+    }
+
+  return true;
+
+  #else
+
+  return false;
+
+  #endif
+}
+
+#endif // DIO_CAMERA_MOTIONDETECT_ACTIVE
 
 
 /**-------------------------------------------------------------------------------------------------------------------
@@ -6911,7 +7247,7 @@ bool UI_VIDEO::UserInterface_ElementSelected(UI_ELEMENT* element)
         }
     }
 
-  // Resolve button name even when the click lands on a child icon/text.
+  // Resolve button/checkbox name even when the click lands on a child icon/text.
   XSTRING* ename = element->GetName();
   {
     UI_ELEMENT* walk = element;
@@ -6976,7 +7312,13 @@ bool UI_VIDEO::UserInterface_ElementSelected(UI_ELEMENT* element)
   if(!ename->Compare(NL("btn_record"), true))
     {
       if(recording) Camera_StopRecord();
-       else         Camera_StartRecord();
+       else
+        {
+          #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+          record_from_motion = false;
+          #endif
+          Camera_StartRecord();
+        }
     }
   else if(!ename->Compare(NL("btn_stoprec"), true))
     {
@@ -7250,8 +7592,13 @@ void UI_VIDEO::Clean()
   cam_img_x = cam_img_y = cam_img_w = cam_img_h = 0.0;
   cam_slot_x = cam_slot_y = cam_slot_w = cam_slot_h = 0.0;
 
-  recordfile        = NULL;
-  recording         = false;
+  recordfile             = NULL;
+  recording              = false;
+  #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+  record_duration_sec    = 0;
+  record_from_motion     = false;
+  motiondetect           = NULL;
+  #endif
 
   mic               = NULL;
   micconfig         = NULL;
