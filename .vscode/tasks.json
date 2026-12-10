@@ -23,7 +23,7 @@
         "Graphics/UI_Message",
         "Graphics/UI_Options",
         "Graphics/UI_System",
-        "Graphics/WindowChromes"
+        "Graphics/GraphicsFormats"
       ],
       "default": "Console/MiniWebServer"
     }

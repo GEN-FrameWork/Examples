@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  GRAPHICS FORMATS — 1320x840 compact showcase layout.
+  Row 1 (EdgeTop=62, h=444): JPG (540x360 native 1:1) + MP4 (640x360 native 1:1).
+  Row 2 (EdgeTop=518, h=306): SVG (vector zoom) + PNG sequence (150x150 native 1:1).
+  Custom chrome occupies y 0..45 (16px top margin below chrome = 16px bottom margin to y=840).
+  Top-level ypos = EdgeBottom (Y-down). Nested ypos = UP from parent bottom.
+-->
+<layouts>
+
+  <skin name="" drawmode="canvas" rasterfont="verdana18" vectorfont="Nunito-SemiBold.ttf"
+        backgroundimg="seamless_pattern2.jpg" backgroundseamlesspattern="yes"></skin>
+
+  <fonts>
+    <font name="default" file="Nunito-SemiBold.ttf"></font>
+    <font name="cjk" file="NotoSansSC-Regular.otf"></font>
+  </fonts>
+
+  <languagefonts>
+    <map language="chi" font="cjk"></map>
+  </languagefonts>
+
+  <color name="color_card">22,27,36,238</color>
+  <color name="color_card_border">58,72,92,255</color>
+  <color name="color_stage">13,17,23,255</color>
+  <color name="color_stage_border">42,52,68,255</color>
+  <color name="color_title">236,240,245,255</color>
+  <color name="color_legend">164,178,196,255</color>
+  <color name="color_accent_svg">255,179,71,255</color>
+  <color name="color_accent_jpg">88,166,255,255</color>
+  <color name="color_accent_png">77,206,149,255</color>
+  <color name="color_accent_mp4">244,114,182,255</color>
+
+  <layout name="example">
+
+    <!-- ===== TOP-LEFT: JPG RASTER (parrot.jpg) ===== -->
+    <!-- Card EdgeTop=62, EdgeBottom=506, x=16..604 (588x444) -->
+    <element name="card_jpg" type="form" xpos="16" ypos="506" width="588" height="444"
+             overflow="hidden" roundrect="10" border-width="1" linecolor="color_card_border" color="color_card">
+      <element name="title_jpg"  type="text" xpos="16"  ypos="415" sizefont="13" color="color_title">JPG — Raster Image (parrot.jpg)</element>
+      <element name="badge_jpg"  type="text" xpos="490" ypos="415" sizefont="11" color="color_accent_jpg">JPG RASTER</element>
+      <element name="legend_jpg" type="text" xpos="16"  ypos="13"  sizefont="11" color="color_legend">Format: JPG (Raster)  |  Resolution: 540x360 px (Native 1:1)</element>
+    </element>
+
+    <!-- ===== TOP-RIGHT: MP4 VIDEO (Big Buck Bunny.mp4) ===== -->
+    <!-- Card EdgeTop=62, EdgeBottom=506, x=620..1304 (684x444) -->
+    <element name="card_mp4" type="form" xpos="620" ypos="506" width="684" height="444"
+             overflow="hidden" roundrect="10" border-width="1" linecolor="color_card_border" color="color_card">
+      <element name="title_mp4"  type="text" xpos="16"  ypos="415" sizefont="13" color="color_title">MP4 — Video Playback (Big Buck Bunny.mp4)</element>
+      <element name="badge_mp4"  type="text" xpos="588" ypos="415" sizefont="11" color="color_accent_mp4">MP4 VIDEO</element>
+      <!-- Native 640x360 centered inside card_mp4 (x=(684-640)/2=22, y=40) -->
+      <element name="video_mp4"  type="video" xpos="22" ypos="40" width="640" height="360"
+               overflow="visible" autoplay="false" loop="true" fit="contain"
+               roundrect="0" border-width="0" color="color_card"></element>
+      <element name="legend_mp4" type="text" xpos="16"  ypos="13"  sizefont="11" color="color_legend">Format: MP4 (H.264 / FFmpeg)  |  Resolution: 640x360 px @ 24 fps (Native 1:1)</element>
+    </element>
+
+    <!-- ===== BOTTOM-LEFT: SVG VECTOR (tiger.svg) ===== -->
+    <!-- Card EdgeTop=518, EdgeBottom=824, x=16..604 (588x306) -->
+    <element name="card_svg" type="form" xpos="16" ypos="824" width="588" height="306"
+             overflow="hidden" roundrect="10" border-width="1" linecolor="color_card_border" color="color_card">
+      <element name="title_svg"  type="text" xpos="16"  ypos="278" sizefont="13" color="color_title">SVG — Vector Graphics (tiger.svg)</element>
+      <element name="badge_svg"  type="text" xpos="484" ypos="278" sizefont="11" color="color_accent_svg">SVG VECTOR</element>
+      <element name="legend_svg" type="text" xpos="16"  ypos="13"  sizefont="11" color="color_legend">Format: SVG (Vector AGG)  |  ViewBox: 900x900  |  Render: 162..220 px</element>
+    </element>
+
+    <!-- ===== BOTTOM-RIGHT: PNG ANIMATION (gigolord_walk) ===== -->
+    <!-- Card EdgeTop=518, EdgeBottom=824, x=620..1304 (684x306) -->
+    <element name="card_png" type="form" xpos="620" ypos="824" width="684" height="306"
+             overflow="hidden" roundrect="10" border-width="1" linecolor="color_card_border" color="color_card">
+      <element name="title_png"  type="text" xpos="16"  ypos="278" sizefont="13" color="color_title">PNG — Animated Sequence (gigolord_walk)</element>
+      <element name="badge_png"  type="text" xpos="558" ypos="278" sizefont="11" color="color_accent_png">PNG SEQUENCE</element>
+      <element name="stage_png"  type="form" xpos="16"  ypos="36"  width="652" height="232"
+               overflow="hidden" roundrect="6" border-width="1" linecolor="color_stage_border" color="color_stage"></element>
+      <element name="legend_png" type="text" xpos="16"  ypos="13"  sizefont="11" color="color_legend">Format: PNG (Animated Sequence)  |  Resolution: 150x150 px (Native 1:1)</element>
+    </element>
+
+  </layout>
+
+</layouts>

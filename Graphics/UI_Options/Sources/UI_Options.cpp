@@ -1293,6 +1293,10 @@ bool UI_OPTIONS::UserInterface_CFGChromes(GRPSCREEN* screen)
   // Keep auto-hide off so the transparent band stays hit-testable.
   cfgchromes.SetCustomAutoHide(0);
 
+  // 1px client focus frame while the window has mouse/keyboard focus (color_bar).
+  cfgchromes.SetFocusFrameActive(true);
+  cfgchromes.SetFocusFrameColor(96, 125, 139, 255);
+
   #else
 
   cfgchromes.SetNativeCaptionActive(true);

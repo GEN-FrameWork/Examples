@@ -946,6 +946,10 @@ bool CANVAS2D::UserInterface_CFGChromes(GRPSCREEN* screen)
 
   //cfgchromes.SetCustomAutoHide(500);
 
+  // 1px client focus frame while the window has mouse/keyboard focus.
+  cfgchromes.SetFocusFrameActive(true);
+  cfgchromes.SetFocusFrameColor(255, 255, 255, 255);
+
   #else
 
   cfgchromes.SetNativeCaptionActive(true);

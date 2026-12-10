@@ -2307,6 +2307,10 @@ bool UI_SYSTEM::UserInterface_CFGChromes(GRPSCREEN* screen)
 
   //cfgchromes.SetCustomAutoHide(500);
 
+  // 1px client focus frame while the window has mouse/keyboard focus (--accent-blue).
+  cfgchromes.SetFocusFrameActive(true);
+  cfgchromes.SetFocusFrameColor(88, 166, 255, 255);
+
   #else
 
   cfgchromes.SetNativeCaptionActive(true);
