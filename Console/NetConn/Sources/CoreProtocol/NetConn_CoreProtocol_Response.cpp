@@ -36,11 +36,12 @@
 
 #include "NetConn_CoreProtocol_Response.h"
 
+#include "DIOCoreProtocol_Connection.h"
 #include "DIOCoreProtocol_ConnectionsManager_XEvent.h"
 #include "DIOCoreProtocol_ConnectionsManager.h"
 
-#include "NetConn_CoreProtocol.h"
-#include "NetConn_CoreProtocol_Connection.h"
+#include "NetConn_CoreProtocol_ConnectionsManager.h"
+#include "NetConn_CoreProtocol_RegisterData.h"
 
 
 
@@ -201,8 +202,14 @@ bool NETCONN_COREPROTOCOL_RESPONSE::UpdateClassResponse(DIOCOREPROTOCOL_CONNECTI
       return status;
     }
 
-  NETCONN_COREPROTOCOL_CONNECTION* connection = (NETCONN_COREPROTOCOL_CONNECTION*)event->GetConnection();
+  DIOCOREPROTOCOL_CONNECTION* connection = event->GetConnection();
   if(!connection)
+    {
+      return status;
+    }
+
+  NETCONN_COREPROTOCOL_REGISTERDATA* registerdata = NETCONN_COREPROTOCOL_REGISTERDATA::GetFromConnection(connection);
+  if(!registerdata)
     {
       return status;
     }
@@ -212,7 +219,7 @@ bool NETCONN_COREPROTOCOL_RESPONSE::UpdateClassResponse(DIOCOREPROTOCOL_CONNECTI
     {
       if(!message->GetHeader()->GetOperationParam()->Compare(NL("testupdateclass"), true))
         {
-          status = DIOCOREPROTOCOL_CONNECTIONSMANAGER::UpdateClass_Deserialize(message, connection->GetTestUpdateClass());
+          status = DIOCOREPROTOCOL_CONNECTIONSMANAGER::UpdateClass_Deserialize(message, registerdata->GetTestUpdateClass());
         }
     }
 

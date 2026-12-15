@@ -132,14 +132,31 @@ bool NETCONN_CFG::DoVariableMapping()
     }
 
   //-----------------------------------------------------
-  // Connection
+  // CoreProtocol (transport + wire format + TLS)
 
-  AddRemark(NETCONN_CFG_SECTION_CONNECTION, NL("--------------------------------------------------------------------------------------------------------------------------------------------"), 0, 1);
-  AddRemark(NETCONN_CFG_SECTION_CONNECTION, NL(" Connection section of configuration"), 0, 2);
+  // ALL_LINE remarks for a section must use unique relativeypos (1..N). ypos=0 collides on Save:
+  // XFileINI reloads them as 1..N, AjustRemarks fails to match and appends duplicates.
+  AddRemark(NETCONN_CFG_SECTION_COREPROTOCOL, NL("--------------------------------------------------------------------------------------------------------------------------------------------"), 0, 1);
+  AddRemark(NETCONN_CFG_SECTION_COREPROTOCOL, NL(" CoreProtocol connection, wire format, TLS and device auth"), 0, 2);
+  AddRemark(NETCONN_CFG_SECTION_COREPROTOCOL, NL(" isserver / transporttype / transportconfig = role and socket or UART endpoint"), 0, 3);
+  AddRemark(NETCONN_CFG_SECTION_COREPROTOCOL, NL(" serializationformat = json | binary | msgpack | xml"), 0, 4);
+  AddRemark(NETCONN_CFG_SECTION_COREPROTOCOL, NL(" usetls = yes wraps TCPIP with DIOSTREAMTLS; server uses SERVERMULTISOCKET"), 0, 5);
+  AddRemark(NETCONN_CFG_SECTION_COREPROTOCOL, NL(" authmode = none | mtls | challenge (mutually exclusive device authentication)"), 0, 6);
+  AddRemark(NETCONN_CFG_SECTION_COREPROTOCOL, NL(" certificate / privatekey = server leaf PEM; clientcertificate / clientprivatekey = mTLS client leaf"), 0, 7);
+  AddRemark(NETCONN_CFG_SECTION_COREPROTOCOL, NL(" trustedroot = CA PEM (client verifies server; server verifies client when authmode=mtls)"), 0, 8);
 
-  AddValue(XFILECFG_VALUETYPE_BOOLEAN, NETCONN_CFG_SECTION_CONNECTION, NETCONN_CFG_CONNECTION_ISSERVER, &connection_isserver, NL("Is server active"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
-  AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_CONNECTION, NETCONN_CFG_CONNECTION_TRANSPORTTYPE, &connection_transporttype, NL("Transport type"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
-  AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_CONNECTION, NETCONN_CFG_CONNECTION_TRANSPORTCONFIG, &connection_transportconfig, NL("Transport config"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_BOOLEAN, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_ISSERVER, &coreprotocol_isserver, NL("Is server active"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_TRANSPORTTYPE, &coreprotocol_transporttype, NL("Transport type"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_TRANSPORTCONFIG, &coreprotocol_transportconfig, NL("Transport config"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_SERIALIZATIONFORMAT, &coreprotocol_serializationformat, NL("Wire format: json, binary, msgpack or xml"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_BOOLEAN, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_USETLS, &coreprotocol_usetls, NL("Wrap TCPIP with DIOSTREAMTLS"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_AUTHMODE, &coreprotocol_authmode, NL("Device auth: none, mtls or challenge"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_CERTIFICATE, &coreprotocol_certificate, NL("Server certificate PEM path"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_PRIVATEKEY, &coreprotocol_privatekey, NL("Server private key PEM path"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_PRIVATEKEYPASSWORD, &coreprotocol_privatekeypassword, NL("Optional private key password"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_TRUSTEDROOT, &coreprotocol_trustedroot, NL("Trusted root/CA PEM path"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_CLIENTCERTIFICATE, &coreprotocol_clientcertificate, NL("mTLS client certificate PEM path"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_CLIENTPRIVATEKEY, &coreprotocol_clientprivatekey, NL("mTLS client private key PEM path"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
   
   return true;
 }
@@ -167,9 +184,18 @@ bool NETCONN_CFG::DoDefault()
 
   //------------------------------------------------------------------------------
 
-  connection_isserver         = true;  
-  connection_transporttype    = NL("TCPIP");
-  connection_transportconfig  = NL("192.168.1.3:1234");
+  coreprotocol_isserver               = true;  
+  coreprotocol_transporttype          = NL("TCPIP");
+  coreprotocol_transportconfig        = NL("192.168.1.3:1234");
+  coreprotocol_serializationformat    = NL("json");
+  coreprotocol_usetls                 = true;
+  coreprotocol_authmode               = NL("challenge");
+  coreprotocol_certificate            = NL("certificates/server.crt");
+  coreprotocol_privatekey             = NL("certificates/server.key");
+  coreprotocol_privatekeypassword     = NL("");
+  coreprotocol_trustedroot            = NL("certificates/ca.crt");
+  coreprotocol_clientcertificate      = NL("certificates/client.crt");
+  coreprotocol_clientprivatekey       = NL("certificates/client.key");
 
   //------------------------------------------------------------------------------
 
@@ -179,46 +205,181 @@ bool NETCONN_CFG::DoDefault()
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
-* @fn         bool NETCONN_CFG::Connection_IsServer()
-* @brief      Connection is server.
+* @fn         bool NETCONN_CFG::CoreProtocol_IsServer()
+* @brief      Core protocol is server.
 * @ingroup    EXAMPLES
 *
 * @return     bool : true if the operation is successful; otherwise false.
 *
 *---------------------------------------------------------------------------------------------------------------------*/
-bool NETCONN_CFG::Connection_IsServer()
+bool NETCONN_CFG::CoreProtocol_IsServer()
 {
-  return connection_isserver;
+  return coreprotocol_isserver;
 }
 
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
-* @fn         XSTRING* NETCONN_CFG::Connection_GetTransportType()
-* @brief      Connection get transport type.
+* @fn         XSTRING* NETCONN_CFG::CoreProtocol_GetTransportType()
+* @brief      Core protocol get transport type.
 * @ingroup    EXAMPLES
 *
 * @return     XSTRING* : Pointer to the requested object; NULL if it is not available.
 *
 *---------------------------------------------------------------------------------------------------------------------*/
-XSTRING* NETCONN_CFG::Connection_GetTransportType()
+XSTRING* NETCONN_CFG::CoreProtocol_GetTransportType()
 {
-  return &connection_transporttype;
+  return &coreprotocol_transporttype;
 }
 
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
-* @fn         XSTRING* NETCONN_CFG::Connection_GetTransportConfig()
-* @brief      Connection get transport config.
+* @fn         XSTRING* NETCONN_CFG::CoreProtocol_GetTransportConfig()
+* @brief      Core protocol get transport config.
 * @ingroup    EXAMPLES
 *
 * @return     XSTRING* : Pointer to the requested object; NULL if it is not available.
 *
 *---------------------------------------------------------------------------------------------------------------------*/
-XSTRING* NETCONN_CFG::Connection_GetTransportConfig()
+XSTRING* NETCONN_CFG::CoreProtocol_GetTransportConfig()
 {
-  return &connection_transportconfig;
+  return &coreprotocol_transportconfig;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         XSTRING* NETCONN_CFG::CoreProtocol_GetSerializationFormat()
+* @brief      Core protocol get serialization format.
+* @ingroup    EXAMPLES
+*
+* @return     XSTRING* : Pointer to the requested object; NULL if it is not available.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+XSTRING* NETCONN_CFG::CoreProtocol_GetSerializationFormat()
+{
+  return &coreprotocol_serializationformat;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_CFG::CoreProtocol_IsTLS()
+* @brief      Core protocol is TLS.
+* @ingroup    EXAMPLES
+*
+* @return     bool : true when TCPIP should be wrapped with DIOSTREAMTLS.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_CFG::CoreProtocol_IsTLS()
+{
+  return coreprotocol_usetls;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         XSTRING* NETCONN_CFG::CoreProtocol_GetAuthMode()
+* @brief      Core protocol get auth mode.
+* @ingroup    EXAMPLES
+*
+* @return     XSTRING* : Pointer to the requested object; NULL if it is not available.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+XSTRING* NETCONN_CFG::CoreProtocol_GetAuthMode()
+{
+  return &coreprotocol_authmode;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         XSTRING* NETCONN_CFG::CoreProtocol_GetCertificate()
+* @brief      Core protocol get certificate.
+* @ingroup    EXAMPLES
+*
+* @return     XSTRING* : Pointer to the requested object; NULL if it is not available.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+XSTRING* NETCONN_CFG::CoreProtocol_GetCertificate()
+{
+  return &coreprotocol_certificate;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         XSTRING* NETCONN_CFG::CoreProtocol_GetPrivateKey()
+* @brief      Core protocol get private key.
+* @ingroup    EXAMPLES
+*
+* @return     XSTRING* : Pointer to the requested object; NULL if it is not available.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+XSTRING* NETCONN_CFG::CoreProtocol_GetPrivateKey()
+{
+  return &coreprotocol_privatekey;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         XSTRING* NETCONN_CFG::CoreProtocol_GetPrivateKeyPassword()
+* @brief      Core protocol get private key password.
+* @ingroup    EXAMPLES
+*
+* @return     XSTRING* : Pointer to the requested object; NULL if it is not available.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+XSTRING* NETCONN_CFG::CoreProtocol_GetPrivateKeyPassword()
+{
+  return &coreprotocol_privatekeypassword;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         XSTRING* NETCONN_CFG::CoreProtocol_GetTrustedRoot()
+* @brief      Core protocol get trusted root.
+* @ingroup    EXAMPLES
+*
+* @return     XSTRING* : Pointer to the requested object; NULL if it is not available.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+XSTRING* NETCONN_CFG::CoreProtocol_GetTrustedRoot()
+{
+  return &coreprotocol_trustedroot;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         XSTRING* NETCONN_CFG::CoreProtocol_GetClientCertificate()
+* @brief      Core protocol get client certificate.
+* @ingroup    EXAMPLES
+*
+* @return     XSTRING* : Pointer to the requested object; NULL if it is not available.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+XSTRING* NETCONN_CFG::CoreProtocol_GetClientCertificate()
+{
+  return &coreprotocol_clientcertificate;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         XSTRING* NETCONN_CFG::CoreProtocol_GetClientPrivateKey()
+* @brief      Core protocol get client private key.
+* @ingroup    EXAMPLES
+*
+* @return     XSTRING* : Pointer to the requested object; NULL if it is not available.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+XSTRING* NETCONN_CFG::CoreProtocol_GetClientPrivateKey()
+{
+  return &coreprotocol_clientprivatekey;
 }
 
 
@@ -272,10 +433,16 @@ NETCONN_CFG::~NETCONN_CFG()
 *---------------------------------------------------------------------------------------------------------------------*/
 void NETCONN_CFG::Clean()
 {
-  connection_isserver         = false;  
-  connection_transporttype    = NL("");
-  connection_transportconfig  = _L("");
+  coreprotocol_isserver               = false;  
+  coreprotocol_transporttype          = NL("");
+  coreprotocol_transportconfig        = NL("");
+  coreprotocol_serializationformat    = NL("json");
+  coreprotocol_usetls                 = false;
+  coreprotocol_authmode               = NL("none");
+  coreprotocol_certificate            = NL("");
+  coreprotocol_privatekey             = NL("");
+  coreprotocol_privatekeypassword     = NL("");
+  coreprotocol_trustedroot            = NL("");
+  coreprotocol_clientcertificate      = NL("");
+  coreprotocol_clientprivatekey       = NL("");
 }
-
-
-

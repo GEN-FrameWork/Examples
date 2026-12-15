@@ -32,6 +32,9 @@
 
 #include "DIOCoreProtocol_RegisterData.h"
 
+#include "NetConn_AgentState.h"
+#include "NetConn_TestUpdateClass.h"
+
 /*---- DEFINES & ENUMS  ----------------------------------------------------------------------------------------------*/
 
 #define NETCONN_COREPROTOCOL_REGISTERDATA_HEADER_VAR_GROUP       NL("group")
@@ -41,16 +44,26 @@
 
 /*---- CLASS ---------------------------------------------------------------------------------------------------------*/
 
+class DIOCOREPROTOCOL_CONNECTION;
+
 class NETCONN_COREPROTOCOL_REGISTERDATA : public DIOCOREPROTOCOL_REGISTERDATA
 {
   public:
                             NETCONN_COREPROTOCOL_REGISTERDATA       ();
     virtual                ~NETCONN_COREPROTOCOL_REGISTERDATA       ();
 
+    static NETCONN_COREPROTOCOL_REGISTERDATA* GetFromConnection     (DIOCOREPROTOCOL_CONNECTION* connection);
+
     bool                    InitializeData                          (bool isserver);
 
     XSTRING*                GetGroup                                ();
-    XSTRING*                GetSubGroup                             ();    
+    XSTRING*                GetSubGroup                             ();
+
+    NETCONN_AGENTSTATE*     GetAgentState                           ();
+    void                    SetAgentState                           (NETCONN_AGENTSTATE* agentstate, bool owns);
+
+    NETCONN_TESTUPDATECLASS* GetTestUpdateClass                      ();
+    void                    SetTestUpdateClass                      (NETCONN_TESTUPDATECLASS* testupdateclass, bool owns);
     
     bool                    Serialize                               ();    
     bool                    Deserialize                             ();  
@@ -60,14 +73,14 @@ class NETCONN_COREPROTOCOL_REGISTERDATA : public DIOCOREPROTOCOL_REGISTERDATA
     void                    Clean                                   ();
   
     XSTRING                 group;
-    XSTRING                 subgroup;  
+    XSTRING                 subgroup;
+
+    // Session live classes (UpdateClass channel). Not part of REGISTERDATA wire Serialize.
+    NETCONN_AGENTSTATE*     agentstate;
+    NETCONN_TESTUPDATECLASS* testupdateclass;
+    bool                    ownssessionclasses;
 };
 
 
 
 /*---- INLINE FUNCTIONS + PROTOTYPES ---------------------------------------------------------------------------------*/
-
-
-
-
-

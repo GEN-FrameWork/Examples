@@ -30,10 +30,23 @@
 
 /*---- INCLUDES ------------------------------------------------------------------------------------------------------*/
 
-/*---- DEFINES & ENUMS  ----------------------------------------------------------------------------------------------*/
-
+#include "DIOCoreProtocol.h"
 #include "DIOCoreProtocol_CFG.h"
 #include "DIOCoreProtocol_ConnectionsManager.h"
+
+/*---- DEFINES & ENUMS  ----------------------------------------------------------------------------------------------*/
+
+#define NETCONN_COREPROTOCOL_VERSION                  1
+#define NETCONN_COREPROTOCOL_SUBVERSION               0
+
+enum NETCONN_COREPROTOCOL_COMMAND_TYPE
+{
+  NETCONN_COREPROTOCOL_COMMAND_TYPE_GETVERSION         = DIOCOREPROTOCOL_COMMAND_TYPE_LASTINTERNAL ,
+  NETCONN_COREPROTOCOL_COMMAND_TYPE_OTHERCOMMAND                                                   ,
+};
+
+#define NETCONN_COREPROTOCOL_COMMAND_TYPE_STRING_GETVERSION       NL("getversion")
+#define NETCONN_COREPROTOCOL_COMMAND_TYPE_STRING_OTHERCOMMAND     NL("othercommand")
 
 /*---- CLASS ---------------------------------------------------------------------------------------------------------*/
 
@@ -51,9 +64,10 @@ class NETCONN_COREPROTOCOL_CONNECTIONSMANAGER :  public DIOCOREPROTOCOL_CONNECTI
 
     bool                                  Ini                                           (bool isserver);
     bool                                  End                                           ();
-        
-    DIOCOREPROTOCOL_CONNECTION*           CreateConnection                              ();
-    DIOCOREPROTOCOL*                      CreateProtocol                                (DIOCOREPROTOCOL_CONNECTION* connection, DIOSTREAM* diostream);    
+
+    DIOCOREPROTOCOL*                      CreateProtocol                                (DIOCOREPROTOCOL_CONNECTION* connection, DIOSTREAM* diostream);
+
+    virtual bool                          GenerateAuthenticationResponse                (XBUFFER& autentication_challange, XBUFFER& autentication_response);
     
   private:
 

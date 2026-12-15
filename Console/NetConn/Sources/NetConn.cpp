@@ -91,9 +91,8 @@
 #include "APPFlowExtended.h"
 
 #include "NetConn_CFG.h"
-#include "NetConn_CoreProtocol.h"
-#include "NetConn_CoreProtocol_Connection.h"
 #include "NetConn_CoreProtocol_ConnectionsManager.h"
+#include "NetConn_CoreProtocol_RegisterData.h"
 #include "NetConn_CoreProtocol_Response.h"
 
 #include "NetConn_TranslateID.h"
@@ -226,7 +225,7 @@ bool NETCONN::AppProc_Ini()
       XSTRING* param = (XSTRING*)GetExecParams()->Get(0);
       if(param)
         {
-          modeserver = APPFLOW_CFG.Connection_IsServer();
+          modeserver = APPFLOW_CFG.CoreProtocol_IsServer();
 
           if(!param->Compare(NL("SERVER"), true))  
             {
@@ -363,7 +362,7 @@ bool NETCONN::AppProc_Update()
                                                 {
                                                   if(xtimerupdateconsole)
                                                     {
-                                                      if(xtimerupdateconsole->GetMeasureMilliSeconds() >= 100)
+                                                      if(xtimerupdateconsole->GetMeasureMilliSeconds() >= 500)
                                                         {
                                                           Show_AllStatus();
                                                           xtimerupdateconsole->Reset(); 
@@ -559,30 +558,32 @@ bool NETCONN::KeyValidSecuences(int key)
 
       case 'U'  : if(connectionsmanager)
                     { 
-                      NETCONN_COREPROTOCOL_CONNECTION*  connection  = (NETCONN_COREPROTOCOL_CONNECTION*)connectionsmanager->Connections_Get((XDWORD)0);                                                                
-                      bool                              status      = false;
+                      DIOCOREPROTOCOL_CONNECTION*          connection   = connectionsmanager->Connections_Get((XDWORD)0);
+                      NETCONN_COREPROTOCOL_REGISTERDATA*   registerdata = NETCONN_COREPROTOCOL_REGISTERDATA::GetFromConnection(connection);
+                      bool                                 status       = false;
   
-                      if(!connection)
+                      if(!connection || !registerdata || !registerdata->GetTestUpdateClass())
                         {
                           break;
                         }
 
-                      status = connection->UpdateClass_Do(TL(NETCONN_TRANSLATEID_NETCONN_TESTUPDATECLASS), connection->GetTestUpdateClass(), 10);                                            
+                      status = connection->UpdateClass_Do(TL(NETCONN_TRANSLATEID_NETCONN_TESTUPDATECLASS), registerdata->GetTestUpdateClass(), 10);                                            
                       XTRACE_PRINTCOLOR((status?XTRACE_COLOR_BLUE:XTRACE_COLOR_RED), TL(NETCONN_TRANSLATEID_NETCONN_NETCONN_UPDATE_CLASS_TEST_UPDATE_CLASS_CLIENT_TO_SERVER), status?TL(NETCONN_TRANSLATEID_NETCONN_OK):TL(NETCONN_TRANSLATEID_NETCONN_ERROR));
                     }
                   break;
 
       case 'A'  : if(connectionsmanager)
                     { 
-                      NETCONN_COREPROTOCOL_CONNECTION*  connection  = (NETCONN_COREPROTOCOL_CONNECTION*)connectionsmanager->Connections_Get((XDWORD)0);                                                                
-                      bool                              status      = false;
+                      DIOCOREPROTOCOL_CONNECTION*          connection   = connectionsmanager->Connections_Get((XDWORD)0);
+                      NETCONN_COREPROTOCOL_REGISTERDATA*   registerdata = NETCONN_COREPROTOCOL_REGISTERDATA::GetFromConnection(connection);
+                      bool                                 status       = false;
 
-                      if(!connection)
+                      if(!connection || !registerdata || !registerdata->GetTestUpdateClass())
                         {
                           break;
                         }
                         
-                      status = connection->UpdateClass_DoAsk(TL(NETCONN_TRANSLATEID_NETCONN_TESTUPDATECLASS), connection->GetTestUpdateClass(), 10);                                            
+                      status = connection->UpdateClass_DoAsk(TL(NETCONN_TRANSLATEID_NETCONN_TESTUPDATECLASS), registerdata->GetTestUpdateClass(), 10);                                            
                       XTRACE_PRINTCOLOR((status?XTRACE_COLOR_BLUE:XTRACE_COLOR_RED), TL(NETCONN_TRANSLATEID_NETCONN_NETCONN_UPDATE_CLASS_TEST_UPDATE_CLASS_SERVER_ASK_CLIENT), status?TL(NETCONN_TRANSLATEID_NETCONN_OK):TL(NETCONN_TRANSLATEID_NETCONN_ERROR));
                     }
                   break;
@@ -590,23 +591,24 @@ bool NETCONN::KeyValidSecuences(int key)
    
       case 'O'  : if(connectionsmanager && !modeserver)
                     { 
-                      NETCONN_COREPROTOCOL_CONNECTION*  connection  = (NETCONN_COREPROTOCOL_CONNECTION*)connectionsmanager->Connections_Get((XDWORD)0);                                                                
-                      bool                              status      = false;
+                      DIOCOREPROTOCOL_CONNECTION*          connection   = connectionsmanager->Connections_Get((XDWORD)0);
+                      NETCONN_COREPROTOCOL_REGISTERDATA*   registerdata = NETCONN_COREPROTOCOL_REGISTERDATA::GetFromConnection(connection);
+                      bool                                 status       = false;
 
-                      if(!connection)
+                      if(!connection || !registerdata || !registerdata->GetTestUpdateClass())
                         {
                           break;
                         }
 
-                      status = connection->GetTestUpdateClass()->Update();                                            
+                      status = registerdata->GetTestUpdateClass()->Update();                                            
                       XTRACE_PRINTCOLOR((status?XTRACE_COLOR_BLUE:XTRACE_COLOR_RED), TL(NETCONN_TRANSLATEID_NETCONN_NETCONN_UPDATE_CLASS_TEST_UPDATE_CLASS_CLIENT_TO_SERVER), status?TL(NETCONN_TRANSLATEID_NETCONN_OK):TL(NETCONN_TRANSLATEID_NETCONN_ERROR));
                     }
                   break;
 
       case 'D'  : if(connectionsmanager)
                     { 
-                      NETCONN_COREPROTOCOL_CONNECTION*  connection  = (NETCONN_COREPROTOCOL_CONNECTION*)connectionsmanager->Connections_Get((XDWORD)0);  
-                      bool                              status      = true;
+                      DIOCOREPROTOCOL_CONNECTION* connection = connectionsmanager->Connections_Get((XDWORD)0);  
+                      bool                        status     = true;
   
                       if(!connection)
                         {
@@ -721,7 +723,7 @@ bool NETCONN::Show_ConnectionsStatus()
     }
 
   string  = TL(NETCONN_TRANSLATEID_NETCONN_CONNECTION_MODE);
-  string2.Format(NL("%s - %s : %s"), protocolCFG->GetIsServer()?TL(NETCONN_TRANSLATEID_NETCONN_SERVER):TL(NETCONN_TRANSLATEID_NETCONN_CLIENT), APPFLOW_CFG.Connection_GetTransportType()->Get(), APPFLOW_CFG.Connection_GetTransportConfig()->Get());
+  string2.Format(NL("%s - %s : %s"), protocolCFG->GetIsServer()?TL(NETCONN_TRANSLATEID_NETCONN_SERVER):TL(NETCONN_TRANSLATEID_NETCONN_CLIENT), APPFLOW_CFG.CoreProtocol_GetTransportType()->Get(), APPFLOW_CFG.CoreProtocol_GetTransportConfig()->Get());
 
   Show_Line(string, string2);
 
@@ -734,16 +736,16 @@ bool NETCONN::Show_ConnectionsStatus()
    
       for(XDWORD c=0; c<connectionsmanager->Connections_GetAll()->GetSize(); c++)
         {
-          NETCONN_COREPROTOCOL_CONNECTION*  connection = (NETCONN_COREPROTOCOL_CONNECTION*)connectionsmanager->Connections_GetAll()->Get(c);
-          XSTRING                           connectionID;
-          XSTRING                           measurestatus;
-          XSTRING                           measurewithoutconnexion;
-          XSTRING                           statusstring;
+          DIOCOREPROTOCOL_CONNECTION*        connection   = connectionsmanager->Connections_GetAll()->Get(c);
+          NETCONN_COREPROTOCOL_REGISTERDATA* registerdata = NETCONN_COREPROTOCOL_REGISTERDATA::GetFromConnection(connection);
+          XSTRING                            connectionID;
+          XSTRING                            measurestatus;
+          XSTRING                            measurewithoutconnexion;
+          XSTRING                            statusstring;
 
           if(connection)
             {                                                  
-              if((connection->Status_Get() == DIOCOREPROTOCOL_CONNECTION_STATUS_READY)        || 
-                 (connection->Status_Get() == DIOCOREPROTOCOL_CONNECTION_STATUS_INSTABILITY)  ||    
+              if(connection->Status_IsOperational() ||
                  (connection->Status_Get() == DIOCOREPROTOCOL_CONNECTION_STATUS_DISCONNECTED))
                 {                      
                   connection->GetXTimerStatus()->GetMeasureString(measurestatus);         
@@ -753,14 +755,14 @@ bool NETCONN::Show_ConnectionsStatus()
 
                   if(modeserver)
                     {    
-                      if(connection->GetTestUpdateClass())  
+                      if(registerdata && registerdata->GetTestUpdateClass())  
                         {
                           if(!c)
                             {
                               console->Printf(_L(" Connexions: \n"));
                             } 
 
-                          string.Format(NL(" %03d %-10s %-20s %-15s %d,\"%s\"\n"), c+1, measurestatus.Get(), connectionID.Get(), statusstring.Get(), connection->GetTestUpdateClass()->GetNumber(), connection->GetTestUpdateClass()->GetString()->Get());   
+                          string.Format(NL(" %03d %-10s %-20s %-15s %d,\"%s\"\n"), c+1, measurestatus.Get(), connectionID.Get(), statusstring.Get(), registerdata->GetTestUpdateClass()->GetNumber(), registerdata->GetTestUpdateClass()->GetString()->Get());   
                           console->Printf(string.Get());
                         }
                     }

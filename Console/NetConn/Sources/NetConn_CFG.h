@@ -36,10 +36,19 @@
 
 #define NETCONN_CFG_SECTION_GENERAL                           NL("general")
 
-#define NETCONN_CFG_SECTION_CONNECTION                        NL("connection")
-#define NETCONN_CFG_CONNECTION_ISSERVER                       NL("isserver")
-#define NETCONN_CFG_CONNECTION_TRANSPORTTYPE                  NL("transporttype")
-#define NETCONN_CFG_CONNECTION_TRANSPORTCONFIG                NL("transportconfig")
+#define NETCONN_CFG_SECTION_COREPROTOCOL                      NL("coreprotocol")
+#define NETCONN_CFG_COREPROTOCOL_ISSERVER                     NL("isserver")
+#define NETCONN_CFG_COREPROTOCOL_TRANSPORTTYPE                NL("transporttype")
+#define NETCONN_CFG_COREPROTOCOL_TRANSPORTCONFIG              NL("transportconfig")
+#define NETCONN_CFG_COREPROTOCOL_SERIALIZATIONFORMAT          NL("serializationformat")
+#define NETCONN_CFG_COREPROTOCOL_USETLS                       NL("usetls")
+#define NETCONN_CFG_COREPROTOCOL_AUTHMODE                     NL("authmode")
+#define NETCONN_CFG_COREPROTOCOL_CERTIFICATE                  NL("certificate")
+#define NETCONN_CFG_COREPROTOCOL_PRIVATEKEY                   NL("privatekey")
+#define NETCONN_CFG_COREPROTOCOL_PRIVATEKEYPASSWORD           NL("privatekeypassword")
+#define NETCONN_CFG_COREPROTOCOL_TRUSTEDROOT                  NL("trustedroot")
+#define NETCONN_CFG_COREPROTOCOL_CLIENTCERTIFICATE            NL("clientcertificate")
+#define NETCONN_CFG_COREPROTOCOL_CLIENTPRIVATEKEY             NL("clientprivatekey")
 
 #define NETCONN_APPFLOW_CFG_DEFAULT_REMARK_COLUMN             98
 
@@ -56,9 +65,18 @@ class NETCONN_CFG : public APPFLOWCFG
     bool                            DoVariableMapping                 (); 
     bool                            DoDefault                         ();
 
-    bool                            Connection_IsServer               ();  
-    XSTRING*                        Connection_GetTransportType       ();
-    XSTRING*                        Connection_GetTransportConfig     ();
+    bool                            CoreProtocol_IsServer               ();  
+    XSTRING*                        CoreProtocol_GetTransportType       ();
+    XSTRING*                        CoreProtocol_GetTransportConfig     ();
+    XSTRING*                        CoreProtocol_GetSerializationFormat ();
+    bool                            CoreProtocol_IsTLS                  ();
+    XSTRING*                        CoreProtocol_GetAuthMode            ();
+    XSTRING*                        CoreProtocol_GetCertificate         ();
+    XSTRING*                        CoreProtocol_GetPrivateKey          ();
+    XSTRING*                        CoreProtocol_GetPrivateKeyPassword  ();
+    XSTRING*                        CoreProtocol_GetTrustedRoot         ();
+    XSTRING*                        CoreProtocol_GetClientCertificate   ();
+    XSTRING*                        CoreProtocol_GetClientPrivateKey    ();
    
   private:
                                     NETCONN_CFG                       (XCHAR* namefile);
@@ -72,16 +90,20 @@ class NETCONN_CFG : public APPFLOWCFG
 
     static NETCONN_CFG*             instance;
 
-    bool                            connection_isserver;  
-    XSTRING                         connection_transporttype;
-    XSTRING                         connection_transportconfig;
+    bool                            coreprotocol_isserver;  
+    XSTRING                         coreprotocol_transporttype;
+    XSTRING                         coreprotocol_transportconfig;
+    XSTRING                         coreprotocol_serializationformat;
+    bool                            coreprotocol_usetls;
+    XSTRING                         coreprotocol_authmode;
+    XSTRING                         coreprotocol_certificate;
+    XSTRING                         coreprotocol_privatekey;
+    XSTRING                         coreprotocol_privatekeypassword;
+    XSTRING                         coreprotocol_trustedroot;
+    XSTRING                         coreprotocol_clientcertificate;
+    XSTRING                         coreprotocol_clientprivatekey;
 };
 
 
 
 /*---- INLINE FUNCTIONS + PROTOTYPES ---------------------------------------------------------------------------------*/
-
-
-
-
-

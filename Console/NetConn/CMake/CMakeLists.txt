@@ -31,10 +31,15 @@ option(DIO_DYNDNS_FEATURE                                       "DynDNS"        
 option(DIO_STREAM_FEATURE                                       "Stream"                                                  ON )    
 option(DIO_STREAMUART_FEATURE                                   "Stream UART"                                             ON )    
 option(DIO_STREAMTCPIP_FEATURE                                  "Stream TCPIP"                                            ON )
+option(DIO_STREAMTLS_FEATURE                                    "Data Input/Output Stream TLS"                            ON )
 option(DIO_COREPROTOCOL_FEATURE                                 "Data Input/Output Protocol"                              ON )
 
+option(XSERIALIZABLE_BINARY_FEATURE                             "Serializable Binary"                                     ON )
+option(XSERIALIZABLE_MSGPACK_FEATURE                            "Serializable MessagePack"                                ON )
+option(XSERIALIZABLE_JSON_FEATURE                               "Serializable JSON"                                       ON )
+option(XSERIALIZABLE_XML_FEATURE                                "Serializable XML"                                        ON )
+
 option(HASH_SHA2_FEATURE                                        "Hash SHA2"                                               ON )
-option(CIPHER_SYMMETRIC_AES_FEATURE                             "Cipher Symetric AES"                                     ON )
     
 option(APPFLOW_FEATURE                                          "Application Flow modules"                                ON )
 option(APPFLOW_CONSOLE_FEATURE                                  "Application Flow Console"                                ON )
@@ -84,12 +89,14 @@ list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/NetConn_Agent
 list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/NetConn_TestUpdateClass.cpp")
 list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION_COREPROTOCOL}/NetConn_CoreProtocol_Response.cpp")
 list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION_COREPROTOCOL}/NetConn_CoreProtocol_RegisterData.cpp")
-list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION_COREPROTOCOL}/NetConn_CoreProtocol.cpp")
-list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION_COREPROTOCOL}/NetConn_CoreProtocol_Connection.cpp")
 list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION_COREPROTOCOL}/NetConn_CoreProtocol_ConnectionsManager.cpp")
 
 
 # --------------------------------------------------------------------
 # End Proyect 
 
-include("${GEN_DIRECTORY}/Common/CMake/GEN_End.cmake") 
+include("${GEN_DIRECTORY}/Common/CMake/GEN_End.cmake")
+
+if(MSVC)
+  target_link_options(${CMAKE_PROJECT_NAME} PRIVATE "/ENTRY:wmainCRTStartup")
+endif()

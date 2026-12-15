@@ -36,9 +36,9 @@
 
 #include "NetConn_CoreProtocol_RegisterData.h"
 
-#include "XSystem.h"
+#include "DIOCoreProtocol_Connection.h"
 
-#include "HashSHA2.h"
+#include "XSystem.h"
 
 
 
@@ -83,7 +83,31 @@ NETCONN_COREPROTOCOL_REGISTERDATA::NETCONN_COREPROTOCOL_REGISTERDATA()
 *---------------------------------------------------------------------------------------------------------------------*/
 NETCONN_COREPROTOCOL_REGISTERDATA::~NETCONN_COREPROTOCOL_REGISTERDATA()
 {
+  if(ownssessionclasses)
+    {
+      delete agentstate;
+      delete testupdateclass;
+    }
+
   Clean();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         NETCONN_COREPROTOCOL_REGISTERDATA* NETCONN_COREPROTOCOL_REGISTERDATA::GetFromConnection(DIOCOREPROTOCOL_CONNECTION* connection)
+* @brief      Typed NetConn RegisterData for a connection (NULL if missing).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+NETCONN_COREPROTOCOL_REGISTERDATA* NETCONN_COREPROTOCOL_REGISTERDATA::GetFromConnection(DIOCOREPROTOCOL_CONNECTION* connection)
+{
+  if(!connection)
+    {
+      return NULL;
+    }
+
+  return (NETCONN_COREPROTOCOL_REGISTERDATA*)connection->GetRegisterData();
 }
 
 
@@ -100,7 +124,7 @@ NETCONN_COREPROTOCOL_REGISTERDATA::~NETCONN_COREPROTOCOL_REGISTERDATA()
 *---------------------------------------------------------------------------------------------------------------------*/
 bool NETCONN_COREPROTOCOL_REGISTERDATA::InitializeData(bool isserver)
 {
-  bool status = DIOCOREPROTOCOL_REGISTERDATA::InitializeData(isserver);
+  DIOCOREPROTOCOL_REGISTERDATA::InitializeData(isserver);
 
   if(isserver)
     {      
@@ -108,6 +132,7 @@ bool NETCONN_COREPROTOCOL_REGISTERDATA::InitializeData(bool isserver)
       subgroup = NL("Sub Group");
     }
 
+  // Base InitializeData fills machine/user fields on the client only; server still succeeds here.
   return true;
 }
 
@@ -144,8 +169,72 @@ XSTRING* NETCONN_COREPROTOCOL_REGISTERDATA::GetSubGroup()
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
+* @fn         NETCONN_AGENTSTATE* NETCONN_COREPROTOCOL_REGISTERDATA::GetAgentState()
+* @brief      Gets the session agent state (UpdateClass channel; not REGISTERDATA wire).
+* @ingroup    EXAMPLES
+*
+* @return     NETCONN_AGENTSTATE* : Pointer to the requested object; NULL if it is not available.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+NETCONN_AGENTSTATE* NETCONN_COREPROTOCOL_REGISTERDATA::GetAgentState()
+{
+  return agentstate;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void NETCONN_COREPROTOCOL_REGISTERDATA::SetAgentState(NETCONN_AGENTSTATE* agentstate, bool owns)
+* @brief      Sets the session agent state.
+* @ingroup    EXAMPLES
+*
+* @param[in]  agentstate : Agent state instance.
+* @param[in]  owns : true when this RegisterData deletes the instance on destroy.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+void NETCONN_COREPROTOCOL_REGISTERDATA::SetAgentState(NETCONN_AGENTSTATE* agentstate, bool owns)
+{
+  this->agentstate = agentstate;
+  ownssessionclasses = owns;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         NETCONN_TESTUPDATECLASS* NETCONN_COREPROTOCOL_REGISTERDATA::GetTestUpdateClass()
+* @brief      Gets the session test update class (UpdateClass channel; not REGISTERDATA wire).
+* @ingroup    EXAMPLES
+*
+* @return     NETCONN_TESTUPDATECLASS* : Pointer to the requested object; NULL if it is not available.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+NETCONN_TESTUPDATECLASS* NETCONN_COREPROTOCOL_REGISTERDATA::GetTestUpdateClass()
+{
+  return testupdateclass;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void NETCONN_COREPROTOCOL_REGISTERDATA::SetTestUpdateClass(NETCONN_TESTUPDATECLASS* testupdateclass, bool owns)
+* @brief      Sets the session test update class.
+* @ingroup    EXAMPLES
+*
+* @param[in]  testupdateclass : Test update class instance.
+* @param[in]  owns : true when this RegisterData deletes the instance on destroy.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+void NETCONN_COREPROTOCOL_REGISTERDATA::SetTestUpdateClass(NETCONN_TESTUPDATECLASS* testupdateclass, bool owns)
+{
+  this->testupdateclass = testupdateclass;
+  ownssessionclasses = owns;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
 * @fn         bool NETCONN_COREPROTOCOL_REGISTERDATA::Serialize()
-* @brief      Serializes the object data.
+* @brief      Serializes the object data (identity only: base + group/subgroup).
 * @ingroup    EXAMPLES
 *
 * @return     bool : true if the operation is successful; otherwise false.
@@ -165,7 +254,7 @@ bool NETCONN_COREPROTOCOL_REGISTERDATA::Serialize()
 /**-------------------------------------------------------------------------------------------------------------------
 *
 * @fn         bool NETCONN_COREPROTOCOL_REGISTERDATA::Deserialize()
-* @brief      Deserializes the object data.
+* @brief      Deserializes the object data (identity only: base + group/subgroup).
 * @ingroup    EXAMPLES
 *
 * @return     bool : true if the operation is successful; otherwise false.
@@ -194,8 +283,7 @@ bool NETCONN_COREPROTOCOL_REGISTERDATA::Deserialize()
 *---------------------------------------------------------------------------------------------------------------------*/
 void NETCONN_COREPROTOCOL_REGISTERDATA::Clean()
 {
+  agentstate         = NULL;
+  testupdateclass    = NULL;
+  ownssessionclasses = false;
 }
-
-
-
-
