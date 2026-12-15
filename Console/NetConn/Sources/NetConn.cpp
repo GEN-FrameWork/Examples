@@ -44,6 +44,7 @@
 #include "VersionFrameWork.h"
 
 #include "XPath.h"
+#include "XPathsManager.h"
 #include "XDateTime.h"
 #include "XTimer.h"
 #include "XFactory.h"
@@ -702,6 +703,123 @@ bool NETCONN::KeyValidSecuences(int key)
                     }
                   break;
 
+#ifdef DIO_COREPROTOCOL_FILETRANSFER_ACTIVE
+      case 'S'  : if(connectionsmanager)
+                    {
+                      DIOCOREPROTOCOL_CONNECTION* connection = NULL;
+                      XPATH                       originpath;
+                      XPATH                       destinationpath;
+                      bool                        status     = false;
+
+                      // Prefer the first operational peer when several connections exist.
+                      for(XDWORD c=0; c<connectionsmanager->Connections_GetAll()->GetSize(); c++)
+                        {
+                          DIOCOREPROTOCOL_CONNECTION* candidate = connectionsmanager->Connections_Get(c);
+                          if(candidate && candidate->Status_IsOperational())
+                            {
+                              connection = candidate;
+                              break;
+                            }
+                        }
+
+                      if(!connection)
+                        {
+                          break;
+                        }
+
+                      if(!GEN_XPATHSMANAGER.GetPathOfSection(XPATHSMANAGERSECTIONTYPE_ROOT, originpath))
+                        {
+                          XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, NL("[NetConn] File_Send: ROOT assets path not available"));
+                          break;
+                        }
+
+                      destinationpath = originpath;
+                      originpath.Slash_Add();
+                      originpath += NETCONN_FILETRANSFER_ORIGIN;
+                      destinationpath.Slash_Add();
+                      destinationpath += NETCONN_FILETRANSFER_DESTINATION;
+
+                      {
+                        XTIMER* waittimer = GEN_XFACTORY.CreateTimer();
+                        while(connection->HalfDuplex_HasPendingRequest())
+                          {
+                            if(!waittimer || (waittimer->GetMeasureSeconds() >= 5))
+                              {
+                                break;
+                              }
+
+                            GEN_XSLEEP.MilliSeconds(20);
+                          }
+                        GEN_XFACTORY.DeleteTimer(waittimer);
+                      }
+
+                      if(!connection->HalfDuplex_HasPendingRequest())
+                        {
+                          status = connection->File_Send(originpath.Get(), destinationpath.Get(), 10);
+                        }
+
+                      XTRACE_PRINTCOLOR((status?XTRACE_COLOR_BLUE:XTRACE_COLOR_RED), NL("[NetConn] File_Send %s -> %s : %s"), originpath.Get(), destinationpath.Get(), status?TL(NETCONN_TRANSLATEID_NETCONN_OK):TL(NETCONN_TRANSLATEID_NETCONN_ERROR));
+                    }
+                  break;
+
+      case 'A'  : if(connectionsmanager)
+                    {
+                      DIOCOREPROTOCOL_CONNECTION* connection = NULL;
+                      XPATH                       originpath;
+                      XPATH                       destinationpath;
+                      bool                        status     = false;
+
+                      // Prefer the first operational peer when several connections exist.
+                      for(XDWORD c=0; c<connectionsmanager->Connections_GetAll()->GetSize(); c++)
+                        {
+                          DIOCOREPROTOCOL_CONNECTION* candidate = connectionsmanager->Connections_Get(c);
+                          if(candidate && candidate->Status_IsOperational())
+                            {
+                              connection = candidate;
+                              break;
+                            }
+                        }
+
+                      if(!connection)
+                        {
+                          break;
+                        }
+
+                      if(!GEN_XPATHSMANAGER.GetPathOfSection(XPATHSMANAGERSECTIONTYPE_ROOT, originpath))
+                        {
+                          XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, NL("[NetConn] File_Ask: ROOT assets path not available"));
+                          break;
+                        }
+
+                      destinationpath = originpath;
+                      originpath.Slash_Add();
+                      originpath += NETCONN_FILETRANSFER_ORIGIN;
+                      destinationpath.Slash_Add();
+                      destinationpath += NETCONN_FILETRANSFER_DESTINATION;
+
+                      {
+                        XTIMER* waittimer = GEN_XFACTORY.CreateTimer();
+                        while(connection->HalfDuplex_HasPendingRequest())
+                          {
+                            if(!waittimer || (waittimer->GetMeasureSeconds() >= 5))
+                              {
+                                break;
+                              }
+
+                            GEN_XSLEEP.MilliSeconds(20);
+                          }
+                        GEN_XFACTORY.DeleteTimer(waittimer);
+                      }
+
+                      if(!connection->HalfDuplex_HasPendingRequest())
+                        {
+                          status = connection->File_Ask(originpath.Get(), destinationpath.Get(), 10);
+                        }
+
+                      XTRACE_PRINTCOLOR((status?XTRACE_COLOR_BLUE:XTRACE_COLOR_RED), NL("[NetConn] File_Ask %s -> %s : %s"), originpath.Get(), destinationpath.Get(), status?TL(NETCONN_TRANSLATEID_NETCONN_OK):TL(NETCONN_TRANSLATEID_NETCONN_ERROR));
+                    }
+                  break;
+#else
       case 'A'  : if(connectionsmanager)
                     { 
                       DIOCOREPROTOCOL_CONNECTION* connection = connectionsmanager->Connections_Get((XDWORD)0);
@@ -730,6 +848,7 @@ bool NETCONN::KeyValidSecuences(int key)
                       XTRACE_PRINTCOLOR((status?XTRACE_COLOR_BLUE:XTRACE_COLOR_RED), TL(NETCONN_TRANSLATEID_NETCONN_NETCONN_UPDATE_CLASS_TEST_UPDATE_CLASS_SERVER_ASK_CLIENT), status?TL(NETCONN_TRANSLATEID_NETCONN_OK):TL(NETCONN_TRANSLATEID_NETCONN_ERROR));
                     }
                   break;
+#endif
 
    
       case 'O'  : if(connectionsmanager && !modeserver && (protocoltype != NETCONN_COREPROTOCOL_PROTOCOLTYPE_VIEWER))

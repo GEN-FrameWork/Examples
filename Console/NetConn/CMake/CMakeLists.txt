@@ -33,6 +33,7 @@ option(DIO_STREAMUART_FEATURE                                   "Stream UART"   
 option(DIO_STREAMTCPIP_FEATURE                                  "Stream TCPIP"                                            ON )
 option(DIO_STREAMTLS_FEATURE                                    "Data Input/Output Stream TLS"                            ON )
 option(DIO_COREPROTOCOL_FEATURE                                 "Data Input/Output Protocol"                              ON )
+option(DIO_COREPROTOCOL_FILETRANSFER_FEATURE                    "Data Input/Output CoreProtocol File Transfer"            ON )
 
 option(XSERIALIZABLE_BINARY_FEATURE                             "Serializable Binary"                                     ON )
 option(XSERIALIZABLE_MSGPACK_FEATURE                            "Serializable MessagePack"                                ON )

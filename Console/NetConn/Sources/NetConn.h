@@ -88,6 +88,9 @@ enum NETCONNTASKID
 
 #define APPLICATION_YEAROFCREATION                2024
 
+#define NETCONN_FILETRANSFER_ORIGIN               NL("netconn.ini")
+#define NETCONN_FILETRANSFER_DESTINATION          NL("netconn.bak")
+
 
 
 /*---- CLASS ---------------------------------------------------------------------------------------------------------*/

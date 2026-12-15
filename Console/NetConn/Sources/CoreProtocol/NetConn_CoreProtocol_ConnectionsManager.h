@@ -141,6 +141,10 @@ class NETCONN_COREPROTOCOL_CONNECTIONSMANAGER :  public DIOCOREPROTOCOL_CONNECTI
 
     virtual bool                          GenerateAuthenticationResponse                (XBUFFER& autentication_challange, XBUFFER& autentication_response);
 
+    #ifdef DIO_COREPROTOCOL_FILETRANSFER_ACTIVE
+    virtual bool                          FileTransfer_Allow                            (DIOCOREPROTOCOL_CONNECTION* connection, bool isask, XSTRING& origin, XSTRING& destination);
+    #endif
+
   protected:
 
     virtual bool                          Received_AllUpdateClassMessages               (DIOCOREPROTOCOL_CONNECTION* connection, DIOCOREPROTOCOL_MESSAGE* message);

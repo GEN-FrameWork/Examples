@@ -1542,6 +1542,56 @@ bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::GenerateAuthenticationResponse(XBU
 }
 
 
+#ifdef DIO_COREPROTOCOL_FILETRANSFER_ACTIVE
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::FileTransfer_Allow(DIOCOREPROTOCOL_CONNECTION* connection, bool isask, XSTRING& origin, XSTRING& destination)
+* @brief      Allow NetConn demo transfers of netconn.ini / netconn.bak under ROOT assets
+* @ingroup    EXAMPLES
+*
+* @param[in]  connection : Connection pointer to use.
+* @param[in]  isask : True when handling FILEASK.
+* @param[in]  origin : Origin path.
+* @param[in]  destination : Destination path.
+*
+* @return     bool : true if the transfer is allowed; otherwise false.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::FileTransfer_Allow(DIOCOREPROTOCOL_CONNECTION* connection, bool isask, XSTRING& origin, XSTRING& destination)
+{
+  XPATH   originpath;
+  XPATH   destinationpath;
+  XSTRING originname;
+  XSTRING destinationname;
+  bool    originok = false;
+  bool    destok   = false;
+
+  if(!DIOCOREPROTOCOL_CONNECTIONSMANAGER::FileTransfer_Allow(connection, isask, origin, destination))
+    {
+      return false;
+    }
+
+  originpath      = origin.Get();
+  destinationpath = destination.Get();
+
+  if(!originpath.GetNamefileExt(originname) || originname.IsEmpty())
+    {
+      originname = origin;
+    }
+
+  if(!destinationpath.GetNamefileExt(destinationname) || destinationname.IsEmpty())
+    {
+      destinationname = destination;
+    }
+
+  originok = (!originname.Compare(NETCONN_FILETRANSFER_ORIGIN, true) || !originname.Compare(NETCONN_FILETRANSFER_DESTINATION, true));
+  destok   = (!destinationname.Compare(NETCONN_FILETRANSFER_ORIGIN, true) || !destinationname.Compare(NETCONN_FILETRANSFER_DESTINATION, true));
+
+  return (originok && destok);
+}
+#endif /* DIO_COREPROTOCOL_FILETRANSFER_ACTIVE */
+
+
 /**-------------------------------------------------------------------------------------------------------------------
 *
 * @fn         void NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::HandleEvent_CoreProtocolConnectionsManager(DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT* event)
