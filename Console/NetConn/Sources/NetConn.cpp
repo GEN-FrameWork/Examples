@@ -47,6 +47,7 @@
 #include "XDateTime.h"
 #include "XTimer.h"
 #include "XFactory.h"
+#include "XSleep.h"
 #include "XRand.h"
 #include "XDir.h"
 #include "XString.h"
@@ -92,12 +93,16 @@
 
 #include "NetConn_CFG.h"
 #include "NetConn_CoreProtocol_ConnectionsManager.h"
-#include "NetConn_CoreProtocol_RegisterData.h"
-#include "NetConn_CoreProtocol_Response.h"
+#include "NetConn_CoreProtocol_Defines.h"
+#include "NetConn_CoreProtocol1.h"
+#include "NetConn_CoreProtocol2.h"
 
 #include "NetConn_TranslateID.h"
-#include "NetConn_AgentState.h"
-#include "NetConn_TestUpdateClass.h"
+#include "NetConn_State_Agent.h"
+#include "NetConn_State_Test.h"
+#include "NetConn_State_Sensor.h"
+#include "NetConn_State_Device.h"
+#include "NetConn_DataFiller.h"
 
 
 
@@ -225,23 +230,56 @@ bool NETCONN::AppProc_Ini()
       XSTRING* param = (XSTRING*)GetExecParams()->Get(0);
       if(param)
         {
-          modeserver = APPFLOW_CFG.CoreProtocol_IsServer();
+          modeserver   = APPFLOW_CFG.CoreProtocol_IsServer();
+          protocoltype = 0;
 
           if(!param->Compare(NL("SERVER"), true))  
             {
-              modeserver = true;
+              modeserver   = true;
+              protocoltype = 0;
             }
-
-          if(!param->Compare(NL("CLIENT"), true))  
+           else if(!param->Compare(NL("CLIENT1"), true))
             {
-              modeserver = false;
+              modeserver   = false;
+              protocoltype = NETCONN_COREPROTOCOL_PROTOCOLTYPE_1;
+            }
+           else if(!param->Compare(NL("CLIENT2"), true))
+            {
+              modeserver   = false;
+              protocoltype = NETCONN_COREPROTOCOL_PROTOCOLTYPE_2;
+            }
+           else if(!param->Compare(NL("VIEWER"), true))
+            {
+              modeserver   = false;
+              protocoltype = NETCONN_COREPROTOCOL_PROTOCOLTYPE_VIEWER;
+            }
+           else if(!param->Compare(NL("CLIENT"), true))
+            {
+              // Legacy alias → producer protocol 1
+              modeserver   = false;
+              protocoltype = NETCONN_COREPROTOCOL_PROTOCOLTYPE_1;
             }
         }
     }
 
   //--------------------------------------------------------------------------------------------------
 
-  Application_GetName()->AddFormat(NL("%s %s"), APPLICATION_NAMEAPP, (modeserver?_L("Server"):_L("Client"))); 
+  if(modeserver)
+    {
+      Application_GetName()->AddFormat(NL("%s Server"), APPLICATION_NAMEAPP);
+    }
+   else if(protocoltype == NETCONN_COREPROTOCOL_PROTOCOLTYPE_VIEWER)
+    {
+      Application_GetName()->AddFormat(NL("%s Viewer"), APPLICATION_NAMEAPP);
+    }
+   else if(protocoltype == NETCONN_COREPROTOCOL_PROTOCOLTYPE_2)
+    {
+      Application_GetName()->AddFormat(NL("%s Client2"), APPLICATION_NAMEAPP);
+    }
+   else
+    {
+      Application_GetName()->AddFormat(NL("%s Client1"), APPLICATION_NAMEAPP);
+    }
 
   GEN_SET_VERSION(Application_GetName()->Get(), APPLICATION_NAMEFILE, APPLICATION_VERSION, APPLICATION_SUBVERSION, APPLICATION_SUBVERSIONERR, APPLICATION_OWNER, APPLICATION_YEAROFCREATION)
   
@@ -300,16 +338,39 @@ bool NETCONN::AppProc_FirstUpdate()
 
   if(!modeserver)
     {
-      agentstate = GEN_NEW NETCONN_AGENTSTATE();
-      if(agentstate)
+      if((protocoltype == NETCONN_COREPROTOCOL_PROTOCOLTYPE_2) || (protocoltype == NETCONN_COREPROTOCOL_PROTOCOLTYPE_VIEWER))
         {
-          agentstate->Update();          
+          sensorstate = GEN_NEW NETCONN_STATE_SENSOR();
+          if(sensorstate)
+            {
+              NETCONN_DATAFILLER::FillSensorState(sensorstate);
+            }
+
+          devicestate = GEN_NEW NETCONN_STATE_DEVICE();
+          if(devicestate)
+            {
+              NETCONN_DATAFILLER::FillDeviceState(devicestate);
+            }
         }
 
-      testupdateclass = GEN_NEW NETCONN_TESTUPDATECLASS();
-      if(testupdateclass)
+      if((protocoltype == NETCONN_COREPROTOCOL_PROTOCOLTYPE_1) || (protocoltype == NETCONN_COREPROTOCOL_PROTOCOLTYPE_VIEWER) || (protocoltype == 0))
         {
-          testupdateclass->Update();
+          if(protocoltype == 0)
+            {
+              protocoltype = NETCONN_COREPROTOCOL_PROTOCOLTYPE_1;
+            }
+
+          agentstate = GEN_NEW NETCONN_STATE_AGENT();
+          if(agentstate)
+            {
+              NETCONN_DATAFILLER::FillAgentState(agentstate);
+            }
+
+          teststate = GEN_NEW NETCONN_STATE_TEST();
+          if(teststate)
+            {
+              NETCONN_DATAFILLER::FillTestState(teststate);
+            }
         }
     }
 
@@ -318,6 +379,17 @@ bool NETCONN::AppProc_FirstUpdate()
   connectionsmanager = GEN_NEW NETCONN_COREPROTOCOL_CONNECTIONSMANAGER();
   if(connectionsmanager)
     {
+      // Enable protocol modules available on this process; sessions are created per connection.
+      if(modeserver || (protocoltype == NETCONN_COREPROTOCOL_PROTOCOLTYPE_1) || (protocoltype == NETCONN_COREPROTOCOL_PROTOCOLTYPE_VIEWER))
+        {
+          connectionsmanager->EnableProtocol1();
+        }
+
+      if(modeserver || (protocoltype == NETCONN_COREPROTOCOL_PROTOCOLTYPE_2) || (protocoltype == NETCONN_COREPROTOCOL_PROTOCOLTYPE_VIEWER))
+        {
+          connectionsmanager->EnableProtocol2();
+        }
+
       if(!connectionsmanager->Ini(modeserver))
         {
           return false;
@@ -362,8 +434,13 @@ bool NETCONN::AppProc_Update()
                                                 {
                                                   if(xtimerupdateconsole)
                                                     {
-                                                      if(xtimerupdateconsole->GetMeasureMilliSeconds() >= 500)
+                                                          if(xtimerupdateconsole->GetMeasureMilliSeconds() >= 500)
                                                         {
+                                                          if(modeserver && connectionsmanager)
+                                                            {
+                                                              connectionsmanager->ProcessViewerRelayQueue();
+                                                            }
+
                                                           Show_AllStatus();
                                                           xtimerupdateconsole->Reset(); 
                                                         }
@@ -463,10 +540,22 @@ bool NETCONN::AppProc_End()
           agentstate = NULL;  
         }
 
-      if(testupdateclass)
+      if(teststate)
         {
-          delete testupdateclass;
-          testupdateclass = NULL;
+          delete teststate;
+          teststate = NULL;
+        }
+
+      if(sensorstate)
+        {
+          delete sensorstate;
+          sensorstate = NULL;
+        }
+
+      if(devicestate)
+        {
+          delete devicestate;
+          devicestate = NULL;
         }
     }
 
@@ -493,7 +582,35 @@ bool NETCONN::AppProc_End()
 *---------------------------------------------------------------------------------------------------------------------*/
 bool NETCONN::IsServer()
 {
-  return netconn->modeserver;
+  return netconn && netconn->modeserver;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         NETCONN_COREPROTOCOL_CONNECTIONSMANAGER* NETCONN::GetConnectionsManager()
+* @brief      Gets the CoreProtocol connections manager.
+* @ingroup    EXAMPLES
+*
+* @return     NETCONN_COREPROTOCOL_CONNECTIONSMANAGER* : Pointer to the requested object; NULL if it is not available.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+NETCONN_COREPROTOCOL_CONNECTIONSMANAGER* NETCONN::GetConnectionsManager()
+{
+  return connectionsmanager;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         XDWORD NETCONN::GetProtocolType()
+* @brief      Producer protocol type for this process (1 or 2). Server returns 0.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+XDWORD NETCONN::GetProtocolType()
+{
+  return netconn ? netconn->protocoltype : 0;
 }
 
 
@@ -558,49 +675,143 @@ bool NETCONN::KeyValidSecuences(int key)
 
       case 'U'  : if(connectionsmanager)
                     { 
-                      DIOCOREPROTOCOL_CONNECTION*          connection   = connectionsmanager->Connections_Get((XDWORD)0);
-                      NETCONN_COREPROTOCOL_REGISTERDATA*   registerdata = NETCONN_COREPROTOCOL_REGISTERDATA::GetFromConnection(connection);
-                      bool                                 status       = false;
+                      DIOCOREPROTOCOL_CONNECTION* connection = connectionsmanager->Connections_Get((XDWORD)0);
+                      NETCONN_COREPROTOCOL1*      protocol1  = connectionsmanager->GetProtocol1(connection);
+                      NETCONN_COREPROTOCOL2*      protocol2  = connectionsmanager->GetProtocol2(connection);
+                      bool                        status     = false;
   
-                      if(!connection || !registerdata || !registerdata->GetTestUpdateClass())
+                      if(!connection || (!protocol1 && !protocol2))
                         {
                           break;
                         }
 
-                      status = connection->UpdateClass_Do(TL(NETCONN_TRANSLATEID_NETCONN_TESTUPDATECLASS), registerdata->GetTestUpdateClass(), 10);                                            
+                      if(protocol1 && protocol1->GetTestState())
+                        {
+                          status = connection->UpdateClass_Do(NETCONN_COREPROTOCOL_UPDATECLASS_TESTSTATE, protocol1->GetTestState(), 10);
+                        }
+                       else if(protocol2 && protocol2->GetSensorState() && protocol2->GetDeviceState())
+                        {
+                          status = connection->UpdateClass_Do(NETCONN_COREPROTOCOL_UPDATECLASS_SENSORSTATE, protocol2->GetSensorState(), 10);
+                          if(status)
+                            {
+                              status = connection->UpdateClass_Do(NETCONN_COREPROTOCOL_UPDATECLASS_DEVICESTATE, protocol2->GetDeviceState(), 10);
+                            }
+                        }
+
                       XTRACE_PRINTCOLOR((status?XTRACE_COLOR_BLUE:XTRACE_COLOR_RED), TL(NETCONN_TRANSLATEID_NETCONN_NETCONN_UPDATE_CLASS_TEST_UPDATE_CLASS_CLIENT_TO_SERVER), status?TL(NETCONN_TRANSLATEID_NETCONN_OK):TL(NETCONN_TRANSLATEID_NETCONN_ERROR));
                     }
                   break;
 
       case 'A'  : if(connectionsmanager)
                     { 
-                      DIOCOREPROTOCOL_CONNECTION*          connection   = connectionsmanager->Connections_Get((XDWORD)0);
-                      NETCONN_COREPROTOCOL_REGISTERDATA*   registerdata = NETCONN_COREPROTOCOL_REGISTERDATA::GetFromConnection(connection);
-                      bool                                 status       = false;
+                      DIOCOREPROTOCOL_CONNECTION* connection = connectionsmanager->Connections_Get((XDWORD)0);
+                      NETCONN_COREPROTOCOL1*      protocol1  = connectionsmanager->GetProtocol1(connection);
+                      NETCONN_COREPROTOCOL2*      protocol2  = connectionsmanager->GetProtocol2(connection);
+                      bool                        status     = false;
 
-                      if(!connection || !registerdata || !registerdata->GetTestUpdateClass())
+                      if(!connection || (!protocol1 && !protocol2))
                         {
                           break;
                         }
-                        
-                      status = connection->UpdateClass_DoAsk(TL(NETCONN_TRANSLATEID_NETCONN_TESTUPDATECLASS), registerdata->GetTestUpdateClass(), 10);                                            
+
+                      if(protocol1 && protocol1->GetTestState())
+                        {
+                          status = connection->UpdateClass_DoAsk(NETCONN_COREPROTOCOL_UPDATECLASS_TESTSTATE, protocol1->GetTestState(), 10);
+                        }
+                       else if(protocol2 && protocol2->GetSensorState() && protocol2->GetDeviceState())
+                        {
+                          status = connection->UpdateClass_DoAsk(NETCONN_COREPROTOCOL_UPDATECLASS_SENSORSTATE, protocol2->GetSensorState(), 10);
+                          if(status)
+                            {
+                              status = connection->UpdateClass_DoAsk(NETCONN_COREPROTOCOL_UPDATECLASS_DEVICESTATE, protocol2->GetDeviceState(), 10);
+                            }
+                        }
+
                       XTRACE_PRINTCOLOR((status?XTRACE_COLOR_BLUE:XTRACE_COLOR_RED), TL(NETCONN_TRANSLATEID_NETCONN_NETCONN_UPDATE_CLASS_TEST_UPDATE_CLASS_SERVER_ASK_CLIENT), status?TL(NETCONN_TRANSLATEID_NETCONN_OK):TL(NETCONN_TRANSLATEID_NETCONN_ERROR));
                     }
                   break;
 
    
-      case 'O'  : if(connectionsmanager && !modeserver)
+      case 'O'  : if(connectionsmanager && !modeserver && (protocoltype != NETCONN_COREPROTOCOL_PROTOCOLTYPE_VIEWER))
                     { 
-                      DIOCOREPROTOCOL_CONNECTION*          connection   = connectionsmanager->Connections_Get((XDWORD)0);
-                      NETCONN_COREPROTOCOL_REGISTERDATA*   registerdata = NETCONN_COREPROTOCOL_REGISTERDATA::GetFromConnection(connection);
-                      bool                                 status       = false;
+                      DIOCOREPROTOCOL_CONNECTION* connection = connectionsmanager->Connections_Get((XDWORD)0);
+                      NETCONN_COREPROTOCOL1*      protocol1  = connectionsmanager->GetProtocol1(connection);
+                      NETCONN_COREPROTOCOL2*      protocol2  = connectionsmanager->GetProtocol2(connection);
+                      bool                        status     = false;
 
-                      if(!connection || !registerdata || !registerdata->GetTestUpdateClass())
+                      if(!connection || (!protocol1 && !protocol2))
                         {
                           break;
                         }
 
-                      status = registerdata->GetTestUpdateClass()->Update();                                            
+                      // Wait for half-duplex slot (ManagerUpdateClasses may be mid-request).
+                      {
+                        XTIMER* waittimer = GEN_XFACTORY.CreateTimer();
+                        while(connection->HalfDuplex_HasPendingRequest())
+                          {
+                            if(!waittimer || (waittimer->GetMeasureSeconds() >= 5))
+                              {
+                                break;
+                              }
+
+                            GEN_XSLEEP.MilliSeconds(20);
+                          }
+                        GEN_XFACTORY.DeleteTimer(waittimer);
+                      }
+
+                      // Regenerate local data and push immediately (do not wait for ManagerUpdateClasses).
+                      if(protocol1 && protocol1->GetTestState())
+                        {
+                          status = NETCONN_DATAFILLER::FillTestState(protocol1->GetTestState());
+                          if(protocol1->GetAgentState())
+                            {
+                              status = NETCONN_DATAFILLER::FillAgentState(protocol1->GetAgentState()) && status;
+                            }
+
+                          if(status)
+                            {
+                              protocol1->GetTestState()->SetHasBeenChanged(true);
+                              if(!connection->HalfDuplex_HasPendingRequest())
+                                {
+                                  status = connection->UpdateClass_Do(NETCONN_COREPROTOCOL_UPDATECLASS_TESTSTATE, protocol1->GetTestState(), 10);
+                                  if(status && protocol1->GetAgentState())
+                                    {
+                                      protocol1->GetAgentState()->SetHasBeenChanged(true);
+                                      if(!connection->HalfDuplex_HasPendingRequest())
+                                        {
+                                          status = connection->UpdateClass_Do(NETCONN_COREPROTOCOL_UPDATECLASS_AGENTSTATE, protocol1->GetAgentState(), 10);
+                                        }
+                                    }
+                                }
+                               else
+                                {
+                                  // Slot still busy: leave HasBeenChanged set for ManagerUpdateClasses.
+                                  if(protocol1->GetAgentState())
+                                    {
+                                      protocol1->GetAgentState()->SetHasBeenChanged(true);
+                                    }
+                                  status = true;
+                                }
+                            }
+                        }
+                       else if(protocol2 && protocol2->GetSensorState() && protocol2->GetDeviceState())
+                        {
+                          status = NETCONN_DATAFILLER::FillSensorState(protocol2->GetSensorState()) && NETCONN_DATAFILLER::FillDeviceState(protocol2->GetDeviceState());
+                          if(status)
+                            {
+                              protocol2->GetSensorState()->SetHasBeenChanged(true);
+                              protocol2->GetDeviceState()->SetHasBeenChanged(true);
+                              if(!connection->HalfDuplex_HasPendingRequest())
+                                {
+                                  status = connection->UpdateClass_Do(NETCONN_COREPROTOCOL_UPDATECLASS_SENSORSTATE, protocol2->GetSensorState(), 10);
+                                  if(status)
+                                    {
+                                      status = connection->UpdateClass_Do(NETCONN_COREPROTOCOL_UPDATECLASS_DEVICESTATE, protocol2->GetDeviceState(), 10);
+                                    }
+                                }
+                            }
+                        }
+
                       XTRACE_PRINTCOLOR((status?XTRACE_COLOR_BLUE:XTRACE_COLOR_RED), TL(NETCONN_TRANSLATEID_NETCONN_NETCONN_UPDATE_CLASS_TEST_UPDATE_CLASS_CLIENT_TO_SERVER), status?TL(NETCONN_TRANSLATEID_NETCONN_OK):TL(NETCONN_TRANSLATEID_NETCONN_ERROR));
                     }
                   break;
@@ -631,14 +842,14 @@ bool NETCONN::KeyValidSecuences(int key)
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
-* @fn         NETCONN_AGENTSTATE* NETCONN::GetAgentState()
+* @fn         NETCONN_STATE_AGENT* NETCONN::GetAgentState()
 * @brief      Gets the agent state object.
 * @ingroup    EXAMPLES
 *
-* @return     NETCONN_AGENTSTATE* : Pointer to the requested object; NULL if it is not available.
+* @return     NETCONN_STATE_AGENT* : Pointer to the requested object; NULL if it is not available.
 *
 *---------------------------------------------------------------------------------------------------------------------*/
-NETCONN_AGENTSTATE* NETCONN::GetAgentState()
+NETCONN_STATE_AGENT* NETCONN::GetAgentState()
 {
   return agentstate;
 }
@@ -646,16 +857,46 @@ NETCONN_AGENTSTATE* NETCONN::GetAgentState()
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
-* @fn         NETCONN_TESTUPDATECLASS* NETCONN::GetTestUpdateClass()
-* @brief      Gets the test update object.
+* @fn         NETCONN_STATE_TEST* NETCONN::GetTestState()
+* @brief      Gets the test state object.
 * @ingroup    EXAMPLES
 *
-* @return     NETCONN_TESTUPDATECLASS* : Pointer to the requested object; NULL if it is not available.
+* @return     NETCONN_STATE_TEST* : Pointer to the requested object; NULL if it is not available.
 *
 *---------------------------------------------------------------------------------------------------------------------*/
-NETCONN_TESTUPDATECLASS* NETCONN::GetTestUpdateClass()
+NETCONN_STATE_TEST* NETCONN::GetTestState()
 {
-  return testupdateclass;
+  return teststate;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         NETCONN_STATE_SENSOR* NETCONN::GetSensorState()
+* @brief      Gets the protocol-2 sensor state object.
+* @ingroup    EXAMPLES
+*
+* @return     NETCONN_STATE_SENSOR* : Pointer to the requested object; NULL if it is not available.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+NETCONN_STATE_SENSOR* NETCONN::GetSensorState()
+{
+  return sensorstate;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         NETCONN_STATE_DEVICE* NETCONN::GetDeviceState()
+* @brief      Gets the protocol-2 device state object.
+* @ingroup    EXAMPLES
+*
+* @return     NETCONN_STATE_DEVICE* : Pointer to the requested object; NULL if it is not available.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+NETCONN_STATE_DEVICE* NETCONN::GetDeviceState()
+{
+  return devicestate;
 }
 
 
@@ -683,13 +924,50 @@ bool NETCONN::Show_TestUpdateClass()
       return false;
     }
 
-  string  = TL(NETCONN_TRANSLATEID_NETCONN_CLIENT_DATA);
-  string2.Format(TL(NETCONN_TRANSLATEID_NETCONN_NUMBER), GetTestUpdateClass()->GetNumber());   
-  Show_Line(string, string2);
+  if(protocoltype == NETCONN_COREPROTOCOL_PROTOCOLTYPE_VIEWER)
+    {
+      string = NL("Viewer proto1");
+      if(GetTestState())
+        {
+          string2.Format(NL("%u,\"%s\""), GetTestState()->GetNumber(), GetTestState()->GetString()->Get());
+        }
+       else
+        {
+          string2 = NL("(no data)");
+        }
+      Show_Line(string, string2);
 
-  string  = NL("");
-  string2.Format(TL(NETCONN_TRANSLATEID_NETCONN_STRING), GetTestUpdateClass()->GetString()->Get());   
-  Show_Line(string, string2);
+      string = NL("Viewer proto2");
+      if(GetSensorState() && GetDeviceState())
+        {
+          string2.Format(NL("temp=%u hum=%u %s"), GetSensorState()->GetTemperature(), GetSensorState()->GetHumidity(), GetDeviceState()->GetDeviceName()->Get());
+        }
+       else
+        {
+          string2 = NL("(no data)");
+        }
+      Show_Line(string, string2);
+    }
+   else if(protocoltype == NETCONN_COREPROTOCOL_PROTOCOLTYPE_2 && GetSensorState() && GetDeviceState())
+    {
+      string  = NL("Client2 data");
+      string2.Format(NL("temp=%u humidity=%u"), GetSensorState()->GetTemperature(), GetSensorState()->GetHumidity());
+      Show_Line(string, string2);
+
+      string  = NL("");
+      string2.Format(NL("device=%s err=%u"), GetDeviceState()->GetDeviceName()->Get(), GetDeviceState()->GetErrorCode());
+      Show_Line(string, string2);
+    }
+   else if(GetTestState())
+    {
+      string  = TL(NETCONN_TRANSLATEID_NETCONN_CLIENT_DATA);
+      string2.Format(TL(NETCONN_TRANSLATEID_NETCONN_NUMBER), GetTestState()->GetNumber());
+      Show_Line(string, string2);
+
+      string  = NL("");
+      string2.Format(TL(NETCONN_TRANSLATEID_NETCONN_STRING), GetTestState()->GetString()->Get());
+      Show_Line(string, string2);
+    }
 
   console->Printf(NL("\n"));
 
@@ -727,64 +1005,107 @@ bool NETCONN::Show_ConnectionsStatus()
 
   Show_Line(string, string2);
 
-  if(connectionsmanager)
+      if(connectionsmanager)
     {
+      bool showedheader = false;
+      XDWORD nconnections = 0;
+
+      // Snapshot size under connections mutex; do not hold it while locking session states (deadlock risk).
       if(connectionsmanager->Connections_GetXMutex())
         {
           connectionsmanager->Connections_GetXMutex()->Lock();
         }
-   
-      for(XDWORD c=0; c<connectionsmanager->Connections_GetAll()->GetSize(); c++)
-        {
-          DIOCOREPROTOCOL_CONNECTION*        connection   = connectionsmanager->Connections_GetAll()->Get(c);
-          NETCONN_COREPROTOCOL_REGISTERDATA* registerdata = NETCONN_COREPROTOCOL_REGISTERDATA::GetFromConnection(connection);
-          XSTRING                            connectionID;
-          XSTRING                            measurestatus;
-          XSTRING                            measurewithoutconnexion;
-          XSTRING                            statusstring;
 
-          if(connection)
-            {                                                  
-              if(connection->Status_IsOperational() ||
-                 (connection->Status_Get() == DIOCOREPROTOCOL_CONNECTION_STATUS_DISCONNECTED))
-                {                      
-                  connection->GetXTimerStatus()->GetMeasureString(measurestatus);         
-                  connection->GetXTimerWithoutConnexion()->GetMeasureString(measurewithoutconnexion);    
-                  connection->Status_GetString(statusstring);                  
-                  connection->GetIDConnection()->GetToString(connectionID);
+      nconnections = connectionsmanager->Connections_GetAll()->GetSize();
 
-                  if(modeserver)
-                    {    
-                      if(registerdata && registerdata->GetTestUpdateClass())  
-                        {
-                          if(!c)
-                            {
-                              console->Printf(_L(" Connexions: \n"));
-                            } 
-
-                          string.Format(NL(" %03d %-10s %-20s %-15s %d,\"%s\"\n"), c+1, measurestatus.Get(), connectionID.Get(), statusstring.Get(), registerdata->GetTestUpdateClass()->GetNumber(), registerdata->GetTestUpdateClass()->GetString()->Get());   
-                          console->Printf(string.Get());
-                        }
-                    }
-                    else 
-                    {
-                      if(!c)
-                        {
-                          console->Printf(_L(" Connexions: \n"));
-                        } 
-
-                      string.Format(NL(" %03d %-10s %-20s %-15s\n"), c+1, measurestatus.Get(), connectionID.Get(), statusstring.Get());   
-                      console->Printf(string.Get());
-                    }                              
-                }
-            }
-        }
-
-      console->Printf(NL("\n"));
-      
       if(connectionsmanager->Connections_GetXMutex())
         {
           connectionsmanager->Connections_GetXMutex()->UnLock();
+        }
+
+      for(XDWORD c=0; c<nconnections; c++)
+        {
+          DIOCOREPROTOCOL_CONNECTION* connection = connectionsmanager->Connections_Get(c);
+          if(!connection)
+            {
+              continue;
+            }
+
+          NETCONN_COREPROTOCOL1* protocol1 = connectionsmanager->GetProtocol1(connection);
+          NETCONN_COREPROTOCOL2* protocol2 = connectionsmanager->GetProtocol2(connection);
+          XSTRING                connectionID;
+          XSTRING                measurestatus;
+          XSTRING                measurewithoutconnexion;
+          XSTRING                statusstring;
+          XSTRING                protocol_id;
+
+          if(connection->Status_IsOperational() ||
+             (connection->Status_Get() == DIOCOREPROTOCOL_CONNECTION_STATUS_DISCONNECTED))
+            {
+              connection->GetXTimerStatus()->GetMeasureString(measurestatus);
+              connection->GetXTimerWithoutConnexion()->GetMeasureString(measurewithoutconnexion);
+              connection->Status_GetString(statusstring);
+              connection->GetIDConnection()->GetToString(connectionID);
+              connectionsmanager->GetConnectionProtocolID(connection, protocol_id);
+
+              if(modeserver)
+                {
+                  if(protocol1 || protocol2 || !protocol_id.IsEmpty())
+                    {
+                      if(!showedheader)
+                        {
+                          string  = NL("Connexions");
+                          string2.Empty();
+                          Show_Line(string, string2);
+                          showedheader = true;
+                        }
+
+                      // Snapshot under session-state lock (connections thread may Serialize/Deserialize).
+                      connectionsmanager->LockSessionStates();
+
+                      if(protocol2 && protocol2->GetSensorState() && protocol2->GetDeviceState())
+                        {
+                          string.Format(NL("   %03d %-10s %-20s %-15s proto=%s temp=%u hum=%u %s"),
+                                        c+1, measurestatus.Get(), connectionID.Get(), statusstring.Get(),
+                                        protocol_id.Get(),
+                                        protocol2->GetSensorState()->GetTemperature(),
+                                        protocol2->GetSensorState()->GetHumidity(),
+                                        protocol2->GetDeviceState()->GetDeviceName()->Get());
+                        }
+                       else if(protocol1 && protocol1->GetTestState())
+                        {
+                          string.Format(NL("   %03d %-10s %-20s %-15s proto=%s %d,\"%s\""),
+                                        c+1, measurestatus.Get(), connectionID.Get(), statusstring.Get(),
+                                        protocol_id.Get(),
+                                        protocol1->GetTestState()->GetNumber(),
+                                        protocol1->GetTestState()->GetString()->Get());
+                        }
+                       else
+                        {
+                          string.Format(NL("   %03d %-10s %-20s %-15s proto=%s"),
+                                        c+1, measurestatus.Get(), connectionID.Get(), statusstring.Get(),
+                                        protocol_id.Get());
+                        }
+
+                      connectionsmanager->UnLockSessionStates();
+
+                      Show_LineDirect(string, true);
+                    }
+                }
+               else
+                {
+                  if(!showedheader)
+                    {
+                      string  = NL("Connexions");
+                      string2.Empty();
+                      Show_Line(string, string2);
+                      showedheader = true;
+                    }
+
+                  string.Format(NL("   %03d %-10s %-20s %-15s"), c+1, measurestatus.Get(), connectionID.Get(), statusstring.Get());
+                  Show_LineDirect(string, true);
+                }
+            }
         }
     }
 
@@ -832,14 +1153,14 @@ void NETCONN::HandleEvent_CoreProtocolConnectionManager(DIOCOREPROTOCOL_CONNECTI
 {
   switch(event->GetEventType())
     {
-      case DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT_TYPE_COMMANDRESPONSE : if(!response.CommandResponse(event))
+      case DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT_TYPE_COMMANDRESPONSE : if(!connectionsmanager || !connectionsmanager->CommandResponse(event))
                                                                               {
                                                                                 event->GetContentResponseString()->Format(TL(NETCONN_TRANSLATEID_NETCONN_ERROR_UNKOWN_COMMAND));
                                                                               }
                                                                             break;  
 
       case DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT_TYPE_UPDATECLASS     :
-      case DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT_TYPE_ASKUPDATECLASS  : if(!response.UpdateClassResponse(event))
+      case DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT_TYPE_ASKUPDATECLASS  : if(!connectionsmanager || !connectionsmanager->UpdateClassResponse(event))
                                                                               {
                                                                                 event->GetContentResponseString()->Format(TL(NETCONN_TRANSLATEID_NETCONN_ERROR_UNKOWN_CLASS));
                                                                               }                                                                            
@@ -891,11 +1212,14 @@ void NETCONN::Clean()
   xmutexshowallstatus         = NULL;
 
   modeserver                  = false;
+  protocoltype                = 0;
  
   connectionsmanager          = NULL; 
 
   agentstate                  = NULL;
-  testupdateclass             = NULL;
+  teststate                   = NULL;
+  sensorstate                 = NULL;
+  devicestate                 = NULL;
 }
 
 

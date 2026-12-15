@@ -3,7 +3,7 @@
 * @file       NetConn_CoreProtocol_ConnectionsManager.cpp
 * 
 * @class      NETCONN_COREPROTOCOL_CONNECTIONSMANAGER
-* @brief      Net Connection Core Protocol Connections Manager class (DIOCoreProtocol example)
+* @brief      NetConn CoreProtocol connections manager (mounts protocol modules).
 * @ingroup    EXAMPLES
 * 
 * @copyright  EndoraSoft. All rights reserved.
@@ -56,20 +56,22 @@
 #include "XPath.h"
 #include "XPathsManager.h"
 #include "XBuffer.h"
+#include "XFactory.h"
+#include "XThread.h"
 
 #include "DIOCoreProtocol.h"
 #include "DIOCoreProtocol_CFG.h"
+#include "DIOCoreProtocol_Connection.h"
 #include "DIOCoreProtocol_Serialization.h"
 #include "DIOCoreProtocol_ConnectionsManager_XEvent.h"
 #include "DIOCoreProtocol_ConnectionsManager.h"
 
-#include "NetConn_CoreProtocol_RegisterData.h"
+#include "DIOCoreProtocol_RegisterData.h"
 
 #include "NetConn.h"
 #include "NetConn_TranslateID.h"
 #include "NetConn_CFG.h"
-#include "NetConn_AgentState.h"
-#include "NetConn_TestUpdateClass.h"
+#include "DIOCoreProtocol_Serialization.h"
 
 #include "HashSHA2.h"
 
@@ -383,6 +385,21 @@ NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::NETCONN_COREPROTOCOL_CONNECTIONSMANAGER
 *---------------------------------------------------------------------------------------------------------------------*/
 NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::~NETCONN_COREPROTOCOL_CONNECTIONSMANAGER()
 {
+  if(ownsviewerrelay)
+    {
+      GEN_DELETE viewerrelay;
+    }
+  viewerrelay = NULL;
+
+  viewerrelayqueue.DeleteContents();
+
+  for(XDWORD c=0; c<connectionprotocols.GetSize(); c++)
+    {
+      NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS* list = connectionprotocols.GetElement(c);
+      GEN_DELETE list;
+    }
+  connectionprotocols.DeleteAll();
+
   Clean();
 }
 
@@ -464,7 +481,16 @@ bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::Ini(bool isserver)
           diostreamTLSCFG->SetMinVersion(DIOSTREAMTLS_MSG_VERSION_TLS_1_3);
           diostreamTLSCFG->SetMaxVersion(DIOSTREAMTLS_MSG_VERSION_TLS_1_3);
           diostreamTLSCFG->CipherSuites_AddRecommendedProfile();
+
+          // Key exchange: post-quantum hybrids first, classical fallback (both ends are GEN).
+          diostreamTLSCFG->SupportedGroups_Delete();
+          diostreamTLSCFG->SupportedGroup_Add(DIOSTREAMTLS_MSG_CURVEID_X25519MLKEM768);
+          diostreamTLSCFG->SupportedGroup_Add(DIOSTREAMTLS_MSG_CURVEID_SECP256R1MLKEM768);
+          diostreamTLSCFG->SupportedGroup_Add(DIOSTREAMTLS_MSG_CURVEID_SECP384R1MLKEM1024);
           diostreamTLSCFG->SupportedGroup_Add(DIOSTREAMTLS_MSG_CURVEID_X25519);
+          diostreamTLSCFG->SupportedGroup_Add(DIOSTREAMTLS_MSG_CURVEID_SECP256R1);
+          diostreamTLSCFG->SupportedGroup_Add(DIOSTREAMTLS_MSG_CURVEID_SECP384R1);
+          diostreamTLSCFG->SupportedGroup_Add(DIOSTREAMTLS_MSG_CURVEID_SECP521R1);
 
           // Required by LocalCredentials_Validate() and CertificateVerify (same set as APPFLOWWEBSERVER).
           diostreamTLSCFG->SignatureScheme_Add(DIOSTREAMTLS_MSG_SIGNATURESCHEME_RSA_PSS_RSAE_SHA256);
@@ -581,10 +607,21 @@ bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::Ini(bool isserver)
   // ------------------------------------------------------------------------------------------------------
 
   status = DIOCOREPROTOCOL_CONNECTIONSMANAGER::Ini(); 
+  if(!status)
+    {
+      return false;
+    }
+
+  // Protects session-state Serialize/Deserialize vs Show_ConnectionsStatus on the UI thread.
+  sessionstates_xmutex = GEN_XFACTORY.Create_Mutex();
+  if(!sessionstates_xmutex)
+    {
+      return false;
+    }
 
   // ------------------------------------------------------------------------------------------------------
 
-  return status;
+  return true;
 }
 
 
@@ -604,8 +641,488 @@ bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::End()
   status = DIOCOREPROTOCOL_CONNECTIONSMANAGER::End();
 
   DIOStream_DeleteAll();
+
+  if(sessionstates_xmutex)
+    {
+      GEN_XFACTORY.Delete_Mutex(sessionstates_xmutex);
+      sessionstates_xmutex = NULL;
+    }
     
   return status;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         NETCONN_COREPROTOCOL_SLOT::NETCONN_COREPROTOCOL_SLOT()
+* @brief      Constructor.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+NETCONN_COREPROTOCOL_SLOT::NETCONN_COREPROTOCOL_SLOT()
+{
+  protocol1 = NULL;
+  protocol2 = NULL;
+  owned     = false;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS::NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS()
+* @brief      Constructor.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS::NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS()
+{
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS::~NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS()
+* @brief      Destructor.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS::~NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS()
+{
+  Clear();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         XVECTOR<NETCONN_COREPROTOCOL_SLOT*>* NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS::GetSlots()
+* @brief      Gets the protocol slot list.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+XVECTOR<NETCONN_COREPROTOCOL_SLOT*>* NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS::GetSlots()
+{
+  return &slots;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         NETCONN_COREPROTOCOL_SLOT* NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS::FindByID(XCHAR* protocol_id)
+* @brief      Finds a slot by protocol id.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+NETCONN_COREPROTOCOL_SLOT* NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS::FindByID(XCHAR* protocol_id)
+{
+  if(!protocol_id)
+    {
+      return NULL;
+    }
+
+  for(XDWORD c=0; c<slots.GetSize(); c++)
+    {
+      NETCONN_COREPROTOCOL_SLOT* slot = slots.Get(c);
+      if(slot && !slot->protocol_id.Compare(protocol_id, true))
+        {
+          return slot;
+        }
+    }
+
+  return NULL;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         NETCONN_COREPROTOCOL1* NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS::GetProtocol1()
+* @brief      Gets protocol-1 from the list when present.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+NETCONN_COREPROTOCOL1* NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS::GetProtocol1()
+{
+  NETCONN_COREPROTOCOL_SLOT* slot = FindByID(NETCONN_COREPROTOCOL_PROTOCOL_ID_1);
+  return slot ? slot->protocol1 : NULL;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         NETCONN_COREPROTOCOL2* NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS::GetProtocol2()
+* @brief      Gets protocol-2 from the list when present.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+NETCONN_COREPROTOCOL2* NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS::GetProtocol2()
+{
+  NETCONN_COREPROTOCOL_SLOT* slot = FindByID(NETCONN_COREPROTOCOL_PROTOCOL_ID_2);
+  return slot ? slot->protocol2 : NULL;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS::AddProtocol1(...)
+* @brief      Adds or replaces protocol-1 in the connection list.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS::AddProtocol1(NETCONN_COREPROTOCOL1* protocol1, bool takeownership)
+{
+  if(!protocol1)
+    {
+      return false;
+    }
+
+  NETCONN_COREPROTOCOL_SLOT* existing = FindByID(NETCONN_COREPROTOCOL_PROTOCOL_ID_1);
+  if(existing)
+    {
+      if(existing->owned)
+        {
+          GEN_DELETE existing->protocol1;
+        }
+      existing->protocol1 = protocol1;
+      existing->protocol2 = NULL;
+      existing->owned     = takeownership;
+      return true;
+    }
+
+  NETCONN_COREPROTOCOL_SLOT* slot = GEN_NEW NETCONN_COREPROTOCOL_SLOT();
+  if(!slot)
+    {
+      return false;
+    }
+
+  slot->protocol_id = NETCONN_COREPROTOCOL_PROTOCOL_ID_1;
+  slot->protocol1   = protocol1;
+  slot->owned       = takeownership;
+
+  if(!slots.Add(slot))
+    {
+      GEN_DELETE slot;
+      return false;
+    }
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS::AddProtocol2(...)
+* @brief      Adds or replaces protocol-2 in the connection list.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS::AddProtocol2(NETCONN_COREPROTOCOL2* protocol2, bool takeownership)
+{
+  if(!protocol2)
+    {
+      return false;
+    }
+
+  NETCONN_COREPROTOCOL_SLOT* existing = FindByID(NETCONN_COREPROTOCOL_PROTOCOL_ID_2);
+  if(existing)
+    {
+      if(existing->owned)
+        {
+          GEN_DELETE existing->protocol2;
+        }
+      existing->protocol1 = NULL;
+      existing->protocol2 = protocol2;
+      existing->owned     = takeownership;
+      return true;
+    }
+
+  NETCONN_COREPROTOCOL_SLOT* slot = GEN_NEW NETCONN_COREPROTOCOL_SLOT();
+  if(!slot)
+    {
+      return false;
+    }
+
+  slot->protocol_id = NETCONN_COREPROTOCOL_PROTOCOL_ID_2;
+  slot->protocol2   = protocol2;
+  slot->owned       = takeownership;
+
+  if(!slots.Add(slot))
+    {
+      GEN_DELETE slot;
+      return false;
+    }
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS::Clear()
+* @brief      Releases owned protocol instances and clears the list.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+void NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS::Clear()
+{
+  for(XDWORD c=0; c<slots.GetSize(); c++)
+    {
+      NETCONN_COREPROTOCOL_SLOT* slot = slots.Get(c);
+      if(slot && slot->owned)
+        {
+          GEN_DELETE slot->protocol1;
+          GEN_DELETE slot->protocol2;
+        }
+      GEN_DELETE slot;
+    }
+
+  slots.DeleteAll();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::EnableProtocol1()
+* @brief      Enables protocol-1 sessions on this manager.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::EnableProtocol1()
+{
+  protocol1_enabled = true;
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::EnableProtocol2()
+* @brief      Enables protocol-2 sessions on this manager.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::EnableProtocol2()
+{
+  protocol2_enabled = true;
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::IsProtocolEnabled(XCHAR* protocol_id)
+* @brief      Checks whether a protocol id is enabled on this manager.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::IsProtocolEnabled(XCHAR* protocol_id)
+{
+  if(!protocol_id)
+    {
+      return false;
+    }
+
+  XSTRING id;
+  id = protocol_id;
+
+  if(!id.Compare(NETCONN_COREPROTOCOL_PROTOCOL_ID_1, true))
+    {
+      return protocol1_enabled;
+    }
+
+  if(!id.Compare(NETCONN_COREPROTOCOL_PROTOCOL_ID_2, true))
+    {
+      return protocol2_enabled;
+    }
+
+  return false;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::SetViewerRelay(NETCONN_COREPROTOCOL_IVIEWERRELAY* viewerrelay, bool takeownership)
+* @brief      Sets optional server-side viewer relay interceptor (NULL = default pass-through on change).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::SetViewerRelay(NETCONN_COREPROTOCOL_IVIEWERRELAY* viewerrelay, bool takeownership)
+{
+  if(ownsviewerrelay)
+    {
+      GEN_DELETE this->viewerrelay;
+    }
+
+  this->viewerrelay     = viewerrelay;
+  this->ownsviewerrelay = takeownership;
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::GetConnectionProtocolID(DIOCOREPROTOCOL_CONNECTION* connection, XSTRING& protocol_id)
+* @brief      Reads protocol_id stored on the connection (from header negotiation / local set).
+* @ingroup    EXAMPLES
+*
+* @param[in]  connection : Connection to inspect.
+* @param[out] protocol_id : Extracted protocol id.
+*
+* @return     bool : true if the operation is successful; otherwise false.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::GetConnectionProtocolID(DIOCOREPROTOCOL_CONNECTION* connection, XSTRING& protocol_id)
+{
+  if(!connection || !connection->GetProtocolID() || connection->GetProtocolID()->IsEmpty())
+    {
+      return false;
+    }
+
+  protocol_id = connection->GetProtocolID()->Get();
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::IsViewerConnection(DIOCOREPROTOCOL_CONNECTION* connection)
+* @brief      Checks whether the connection wire protocol_id is viewer (multi-schema sink).
+* @ingroup    EXAMPLES
+*
+* @param[in]  connection : Connection to inspect.
+*
+* @return     bool : true when protocol_id is viewer; otherwise false.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::IsViewerConnection(DIOCOREPROTOCOL_CONNECTION* connection)
+{
+  XSTRING protocol_id;
+  if(!GetConnectionProtocolID(connection, protocol_id))
+    {
+      return false;
+    }
+
+  return !protocol_id.Compare(NETCONN_COREPROTOCOL_PROTOCOL_ID_VIEWER, true);
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::CommandResponse(DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT* event)
+* @brief      Dispatches command responses to the session modules on this connection.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::CommandResponse(DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT* event)
+{
+  if(!event || !event->GetConnection())
+    {
+      return false;
+    }
+
+  NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS* list = GetConnectionProtocols(event->GetConnection());
+  if(!list || !list->GetSlots())
+    {
+      return false;
+    }
+
+  // Prefer header.protocol_id when present; otherwise walk the connection list.
+  if(event->GetMsg() && event->GetMsg()->GetHeader() && event->GetMsg()->GetHeader()->GetProtocolID() &&
+     !event->GetMsg()->GetHeader()->GetProtocolID()->IsEmpty())
+    {
+      NETCONN_COREPROTOCOL_SLOT* slot = list->FindByID(event->GetMsg()->GetHeader()->GetProtocolID()->Get());
+      if(slot)
+        {
+          if(slot->protocol1 && slot->protocol1->HandleCommand(event))
+            {
+              return true;
+            }
+          if(slot->protocol2 && slot->protocol2->HandleCommand(event))
+            {
+              return true;
+            }
+        }
+    }
+
+  for(XDWORD c=0; c<list->GetSlots()->GetSize(); c++)
+    {
+      NETCONN_COREPROTOCOL_SLOT* slot = list->GetSlots()->Get(c);
+      if(!slot)
+        {
+          continue;
+        }
+
+      if(slot->protocol1 && slot->protocol1->HandleCommand(event))
+        {
+          return true;
+        }
+
+      if(slot->protocol2 && slot->protocol2->HandleCommand(event))
+        {
+          return true;
+        }
+    }
+
+  return false;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::UpdateClassResponse(DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT* event)
+* @brief      Dispatches UpdateClass responses to the session modules on this connection.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::UpdateClassResponse(DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT* event)
+{
+  if(!event || !event->GetConnection())
+    {
+      return false;
+    }
+
+  NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS* list = GetConnectionProtocols(event->GetConnection());
+  if(!list || !list->GetSlots())
+    {
+      return false;
+    }
+
+  if(event->GetMsg() && event->GetMsg()->GetHeader() && event->GetMsg()->GetHeader()->GetProtocolID() &&
+     !event->GetMsg()->GetHeader()->GetProtocolID()->IsEmpty())
+    {
+      NETCONN_COREPROTOCOL_SLOT* slot = list->FindByID(event->GetMsg()->GetHeader()->GetProtocolID()->Get());
+      if(slot)
+        {
+          if(slot->protocol1 && slot->protocol1->HandleUpdateClass(event))
+            {
+              return true;
+            }
+          if(slot->protocol2 && slot->protocol2->HandleUpdateClass(event))
+            {
+              return true;
+            }
+        }
+    }
+
+  for(XDWORD c=0; c<list->GetSlots()->GetSize(); c++)
+    {
+      NETCONN_COREPROTOCOL_SLOT* slot = list->GetSlots()->Get(c);
+      if(!slot)
+        {
+          continue;
+        }
+
+      if(slot->protocol1 && slot->protocol1->HandleUpdateClass(event))
+        {
+          return true;
+        }
+
+      if(slot->protocol2 && slot->protocol2->HandleUpdateClass(event))
+        {
+          return true;
+        }
+    }
+
+  return false;
 }
 
 
@@ -630,17 +1147,632 @@ DIOCOREPROTOCOL* NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::CreateProtocol(DIOCORE
       return NULL;
     }
 
-  protocol->Commands_Add(NETCONN_COREPROTOCOL_COMMAND_TYPE_GETVERSION, NETCONN_COREPROTOCOL_COMMAND_TYPE_STRING_GETVERSION, DIOCOREPROTOCOL_BIDIRECTIONALITYMODE_BOTH);
-  protocol->Commands_Add(NETCONN_COREPROTOCOL_COMMAND_TYPE_OTHERCOMMAND , NETCONN_COREPROTOCOL_COMMAND_TYPE_STRING_OTHERCOMMAND , DIOCOREPROTOCOL_BIDIRECTIONALITYMODE_TOCLIENT);
+  if(connection && connection->GetProtocolID() && !connection->GetProtocolID()->IsEmpty())
+    {
+      protocol->SetProtocolID(connection->GetProtocolID()->Get());
+    }
 
-  NETCONN_COREPROTOCOL_REGISTERDATA* registerdata = NETCONN_COREPROTOCOL_REGISTERDATA::GetFromConnection(connection);
-  if(registerdata)
-    {   
-      protocol->UpdateClass_Add(NL("agentstate"), registerdata->GetAgentState(), true, 180);
-      protocol->UpdateClass_Add(NL("testupdateclass"), registerdata->GetTestUpdateClass(), true, 0, DIOCOREPROTOCOL_UPDATECLASS_FLAG_FORCHANGE);
+  // Commands are registered by each protocol module inside PrepareConnection.
+  if(!protocolCFG.GetIsServer() && connection)
+    {
+      // Pass the protocol being created: connection->GetCoreProtocol() is still NULL here.
+      PrepareProtocolsForConnection(connection, protocol, false);
     }
 
   return protocol;  
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::PrepareProtocolsForConnection(DIOCOREPROTOCOL_CONNECTION* connection, DIOCOREPROTOCOL* protocol, bool ownssessionclasses)
+* @brief      Binds protocol-1 and/or protocol-2 session modules for this connection (viewer binds both).
+* @note       INTERNAL
+* @ingroup    EXAMPLES
+*
+* @param[in]  connection : Connection that receives session modules.
+* @param[in]  protocol : Protocol instance that receives commands and UpdateClass_Add.
+* @param[in]  ownssessionclasses : true when the session module owns states it creates.
+*
+* @return     bool : true if the operation is successful; otherwise false.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::PrepareProtocolsForConnection(DIOCOREPROTOCOL_CONNECTION* connection, DIOCOREPROTOCOL* protocol, bool ownssessionclasses)
+{
+  XSTRING protocol_id;
+  if(!connection || !protocol || !GetConnectionProtocolID(connection, protocol_id))
+    {
+      return false;
+    }
+
+  bool sinkonly = IsViewerConnection(connection);
+
+  if(!protocol_id.Compare(NETCONN_COREPROTOCOL_PROTOCOL_ID_VIEWER, true))
+    {
+      bool status = true;
+
+      if(IsProtocolEnabled(NETCONN_COREPROTOCOL_PROTOCOL_ID_1))
+        {
+          status = PrepareProtocol1(connection, protocol, ownssessionclasses, true) && status;
+        }
+
+      if(IsProtocolEnabled(NETCONN_COREPROTOCOL_PROTOCOL_ID_2))
+        {
+          status = PrepareProtocol2(connection, protocol, ownssessionclasses, true) && status;
+        }
+
+      return status;
+    }
+
+  if(!protocol_id.Compare(NETCONN_COREPROTOCOL_PROTOCOL_ID_1, true))
+    {
+      return PrepareProtocol1(connection, protocol, ownssessionclasses, sinkonly);
+    }
+
+  if(!protocol_id.Compare(NETCONN_COREPROTOCOL_PROTOCOL_ID_2, true))
+    {
+      return PrepareProtocol2(connection, protocol, ownssessionclasses, sinkonly);
+    }
+
+  return false;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::PrepareProtocol1(DIOCOREPROTOCOL_CONNECTION* connection, DIOCOREPROTOCOL* protocol, bool ownssessionclasses, bool sinkonly)
+* @brief      Creates or reuses the protocol-1 session and prepares it.
+* @note       INTERNAL
+* @ingroup    EXAMPLES
+*
+* @param[in]  connection : Connection that receives the session module.
+* @param[in]  protocol : Protocol instance that receives commands and update classes.
+* @param[in]  ownssessionclasses : true when the session module owns states it creates.
+* @param[in]  sinkonly : true when the connection only receives.
+*
+* @return     bool : true if the operation is successful; otherwise false.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::PrepareProtocol1(DIOCOREPROTOCOL_CONNECTION* connection, DIOCOREPROTOCOL* protocol, bool ownssessionclasses, bool sinkonly)
+{
+  if(!IsProtocolEnabled(NETCONN_COREPROTOCOL_PROTOCOL_ID_1))
+    {
+      return false;
+    }
+
+  NETCONN_COREPROTOCOL1* session = GetProtocol1(connection);
+  if(!session)
+    {
+      session = GEN_NEW NETCONN_COREPROTOCOL1();
+      if(!session)
+        {
+          return false;
+        }
+
+      if(!SetProtocol1(connection, session, true))
+        {
+          GEN_DELETE session;
+          return false;
+        }
+    }
+
+  return session->PrepareConnection(connection, protocol, ownssessionclasses, sinkonly);
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::PrepareProtocol2(DIOCOREPROTOCOL_CONNECTION* connection, DIOCOREPROTOCOL* protocol, bool ownssessionclasses, bool sinkonly)
+* @brief      Creates or reuses the protocol-2 session and prepares it.
+* @note       INTERNAL
+* @ingroup    EXAMPLES
+*
+* @param[in]  connection : Connection that receives the session module.
+* @param[in]  protocol : Protocol instance that receives commands and update classes.
+* @param[in]  ownssessionclasses : true when the session module owns states it creates.
+* @param[in]  sinkonly : true when the connection only receives.
+*
+* @return     bool : true if the operation is successful; otherwise false.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::PrepareProtocol2(DIOCOREPROTOCOL_CONNECTION* connection, DIOCOREPROTOCOL* protocol, bool ownssessionclasses, bool sinkonly)
+{
+  if(!IsProtocolEnabled(NETCONN_COREPROTOCOL_PROTOCOL_ID_2))
+    {
+      return false;
+    }
+
+  NETCONN_COREPROTOCOL2* session = GetProtocol2(connection);
+  if(!session)
+    {
+      session = GEN_NEW NETCONN_COREPROTOCOL2();
+      if(!session)
+        {
+          return false;
+        }
+
+      if(!SetProtocol2(connection, session, true))
+        {
+          GEN_DELETE session;
+          return false;
+        }
+    }
+
+  return session->PrepareConnection(connection, protocol, ownssessionclasses, sinkonly);
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::BindConnectionProtocolSchema(DIOCOREPROTOCOL_CONNECTION* connection)
+* @brief      After registration, bind P1/P2 UpdateClasses for the negotiated wire protocol_id.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::BindConnectionProtocolSchema(DIOCOREPROTOCOL_CONNECTION* connection)
+{
+  if(!connection || !connection->GetCoreProtocol())
+    {
+      return false;
+    }
+
+  return PrepareProtocolsForConnection(connection, connection->GetCoreProtocol(), true);
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::Received_AllUpdateClassMessages(DIOCOREPROTOCOL_CONNECTION* connection, DIOCOREPROTOCOL_MESSAGE* message)
+* @brief      Applies producer UpdateClass on the server, then relays to viewers (with optional interception).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::Received_AllUpdateClassMessages(DIOCOREPROTOCOL_CONNECTION* connection, DIOCOREPROTOCOL_MESSAGE* message)
+{
+  // Skip nested SyncViewersFromProducers from SetEvent(READY) inside base: it would hold the
+  // session-state lock across viewer sends and delay the producer confirm. This override relays.
+  suppress_viewer_sync = true;
+
+  // Hold the lock only around base deserialize (and the suppressed Sync path).
+  LockSessionStates();
+  bool status = DIOCOREPROTOCOL_CONNECTIONSMANAGER::Received_AllUpdateClassMessages(connection, message);
+  UnLockSessionStates();
+
+  suppress_viewer_sync = false;
+
+  if(!status || !protocolCFG.GetIsServer() || !connection || !message || !message->GetHeader())
+    {
+      return status;
+    }
+
+  // Viewer connections are sinks only; never relay viewer→viewer.
+  if(IsViewerConnection(connection))
+    {
+      return status;
+    }
+
+  XCHAR* classname = message->GetHeader()->GetOperationParam()->Get();
+  if(!classname || !connection->GetCoreProtocol())
+    {
+      return status;
+    }
+
+  DIOCOREPROTOCOL_UPDATECLASS* updateclass = connection->GetCoreProtocol()->UpdateClass_Get(classname);
+  if(updateclass && updateclass->GetClassPtr())
+    {
+      RelayUpdateClassToViewers(connection, classname, updateclass->GetClassPtr());
+    }
+
+  return status;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::InterceptViewerUpdate(...)
+* @brief      Default/pass-through interception: optional viewerrelay, otherwise always allow send.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::InterceptViewerUpdate(XCHAR* classname,
+                                                                   DIOCOREPROTOCOL_CONNECTION* producerconnection,
+                                                                   DIOCOREPROTOCOL_CONNECTION* viewerconnection,
+                                                                   XSERIALIZABLE* sourcedata,
+                                                                   XSERIALIZABLE* viewerdata)
+{
+  if(viewerrelay)
+    {
+      return viewerrelay->InterceptViewerUpdate(classname, producerconnection, viewerconnection, sourcedata, viewerdata);
+    }
+
+  // No interception installed → send by default when server data changes.
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::EnqueueViewerUpdate(DIOCOREPROTOCOL_CONNECTION* viewerconnection, XCHAR* classname, XBUFFER& content)
+* @brief      Queues (or coalesces) one viewer UpdateClass for half-duplex-safe sending.
+* @note       INTERNAL
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::EnqueueViewerUpdate(DIOCOREPROTOCOL_CONNECTION* viewerconnection, XCHAR* classname, XBUFFER& content)
+{
+  if(!viewerconnection || !classname)
+    {
+      return false;
+    }
+
+  LockSessionStates();
+
+  for(XDWORD c=0; c<viewerrelayqueue.GetSize(); c++)
+    {
+      NETCONN_COREPROTOCOL_VIEWERRELAYQUEUEITEM* item = viewerrelayqueue.Get(c);
+      if(item && (item->viewerconnection == viewerconnection) && !item->classname.Compare(classname, true))
+        {
+          item->content.Empty();
+          item->content.CopyFrom(content);
+          UnLockSessionStates();
+          return true;
+        }
+    }
+
+  NETCONN_COREPROTOCOL_VIEWERRELAYQUEUEITEM* item = GEN_NEW NETCONN_COREPROTOCOL_VIEWERRELAYQUEUEITEM();
+  if(!item)
+    {
+      UnLockSessionStates();
+      return false;
+    }
+
+  item->viewerconnection = viewerconnection;
+  item->classname        = classname;
+  item->content.CopyFrom(content);
+
+  bool status = viewerrelayqueue.Add(item);
+  if(!status)
+    {
+      GEN_DELETE item;
+    }
+
+  UnLockSessionStates();
+  return status;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::SendViewerUpdate(DIOCOREPROTOCOL_CONNECTION* viewerconnection, XCHAR* classname, XBUFFER& content)
+* @brief      Sends one UpdateClass now, or queues it if the viewer half-duplex slot is busy.
+* @note       INTERNAL
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::SendViewerUpdate(DIOCOREPROTOCOL_CONNECTION* viewerconnection, XCHAR* classname, XBUFFER& content)
+{
+  if(!viewerconnection || !classname)
+    {
+      return false;
+    }
+
+  if(viewerconnection->HalfDuplex_HasPendingRequest())
+    {
+      return EnqueueViewerUpdate(viewerconnection, classname, content);
+    }
+
+  XUUID id_message;
+  if(viewerconnection->UpdateClass_Do(&id_message, classname, &content))
+    {
+      return true;
+    }
+
+  return EnqueueViewerUpdate(viewerconnection, classname, content);
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::ProcessViewerRelayQueue()
+* @brief      Drains queued viewer UpdateClasses: at most one send per free viewer connection.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::ProcessViewerRelayQueue()
+{
+  if(!protocolCFG.GetIsServer())
+    {
+      return false;
+    }
+
+  bool status = false;
+  XDWORD index = 0;
+
+  while(true)
+    {
+      DIOCOREPROTOCOL_CONNECTION* viewerconnection = NULL;
+      XSTRING                     classname;
+      XBUFFER                     content;
+
+      LockSessionStates();
+
+      if(index >= viewerrelayqueue.GetSize())
+        {
+          UnLockSessionStates();
+          break;
+        }
+
+      NETCONN_COREPROTOCOL_VIEWERRELAYQUEUEITEM* item = viewerrelayqueue.Get(index);
+      if(!item || !item->viewerconnection)
+        {
+          viewerrelayqueue.Delete(item);
+          GEN_DELETE item;
+          UnLockSessionStates();
+          continue;
+        }
+
+      bool stillconnected = false;
+      for(XDWORD c=0; c<Connections_GetAll()->GetSize(); c++)
+        {
+          if(Connections_GetAll()->Get(c) == item->viewerconnection)
+            {
+              stillconnected = true;
+              break;
+            }
+        }
+
+      if(!stillconnected || !item->viewerconnection->Status_IsOperational() || !IsViewerConnection(item->viewerconnection))
+        {
+          viewerrelayqueue.Delete(item);
+          GEN_DELETE item;
+          UnLockSessionStates();
+          continue;
+        }
+
+      if(item->viewerconnection->HalfDuplex_HasPendingRequest())
+        {
+          index++;
+          UnLockSessionStates();
+          continue;
+        }
+
+      viewerconnection = item->viewerconnection;
+      classname        = item->classname.Get();
+      content.CopyFrom(item->content);
+      viewerrelayqueue.Delete(item);
+      GEN_DELETE item;
+
+      UnLockSessionStates();
+
+      XUUID id_message;
+      if(viewerconnection->UpdateClass_Do(&id_message, classname.Get(), &content))
+        {
+          status = true;
+        }
+       else
+        {
+          // Re-queue at end if the send could not start (half-duplex raced).
+          // Item was already removed; same index now points at the next pending entry.
+          EnqueueViewerUpdate(viewerconnection, classname.Get(), content);
+        }
+    }
+
+  return status;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::RelayUpdateClassToViewers(DIOCOREPROTOCOL_CONNECTION* producerconnection, XCHAR* classname, XSERIALIZABLE* sourcedata)
+* @brief      Relays one UpdateClass to every operational viewer (copy → intercept → send/queue).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::RelayUpdateClassToViewers(DIOCOREPROTOCOL_CONNECTION* producerconnection, XCHAR* classname, XSERIALIZABLE* sourcedata)
+{
+  if(!protocolCFG.GetIsServer() || !producerconnection || !classname || !sourcedata)
+    {
+      return false;
+    }
+
+  DIOCOREPROTOCOL_SERIALIZATIONFORMAT format = protocolCFG.GetSerializationFormat();
+  bool status = false;
+
+  for(XDWORD c=0; c<Connections_GetAll()->GetSize(); c++)
+    {
+      DIOCOREPROTOCOL_CONNECTION*             viewerconnection = Connections_GetAll()->Get(c);
+      NETCONN_COREPROTOCOL1*                  viewer1          = GetProtocol1(viewerconnection);
+      NETCONN_COREPROTOCOL2*                  viewer2          = GetProtocol2(viewerconnection);
+
+      if(!viewerconnection || !IsViewerConnection(viewerconnection) || !viewerconnection->Status_IsOperational())
+        {
+          continue;
+        }
+
+      XSTRING classnamecmp;
+      classnamecmp = classname;
+
+      XSERIALIZABLE* viewerdata = NULL;
+      if(!classnamecmp.Compare(NETCONN_COREPROTOCOL_UPDATECLASS_TESTSTATE, true) && viewer1)
+        {
+          viewerdata = viewer1->GetTestState();
+        }
+       else if(!classnamecmp.Compare(NETCONN_COREPROTOCOL_UPDATECLASS_AGENTSTATE, true) && viewer1)
+        {
+          viewerdata = viewer1->GetAgentState();
+        }
+       else if(!classnamecmp.Compare(NETCONN_COREPROTOCOL_UPDATECLASS_SENSORSTATE, true) && viewer2)
+        {
+          viewerdata = viewer2->GetSensorState();
+        }
+       else if(!classnamecmp.Compare(NETCONN_COREPROTOCOL_UPDATECLASS_DEVICESTATE, true) && viewer2)
+        {
+          viewerdata = viewer2->GetDeviceState();
+        }
+
+      if(!viewerdata)
+        {
+          continue;
+        }
+
+      XBUFFER content;
+
+      // Lock only while touching session states; release before any wire send.
+      LockSessionStates();
+
+      bool prepared = false;
+      if(DIOCOREPROTOCOL_SERIALIZATION::SerializeToBuffer(format, sourcedata, content))
+        {
+          if(DIOCOREPROTOCOL_SERIALIZATION::DeserializeFromBuffer(format, viewerdata, content))
+            {
+              if(InterceptViewerUpdate(classname, producerconnection, viewerconnection, sourcedata, viewerdata))
+                {
+                  content.Empty();
+                  if(DIOCOREPROTOCOL_SERIALIZATION::SerializeToBuffer(format, viewerdata, content))
+                    {
+                      viewerdata->SetHasBeenChanged(false);
+                      prepared = true;
+                    }
+                }
+            }
+        }
+
+      UnLockSessionStates();
+
+      if(prepared && SendViewerUpdate(viewerconnection, classname, content))
+        {
+          status = true;
+        }
+    }
+
+  return status;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::SyncViewersFromProducers()
+* @brief      Full snapshot of all producer schemas into every viewer (initial READY / catch-up).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::SyncViewersFromProducers()
+{
+  if(!protocolCFG.GetIsServer() || suppress_viewer_sync)
+    {
+      return false;
+    }
+
+  NETCONN_COREPROTOCOL1*      producer1 = NULL;
+  NETCONN_COREPROTOCOL2*      producer2 = NULL;
+  DIOCOREPROTOCOL_CONNECTION* producerconnection1 = NULL;
+  DIOCOREPROTOCOL_CONNECTION* producerconnection2 = NULL;
+  bool                        status = false;
+
+  for(XDWORD c=0; c<Connections_GetAll()->GetSize(); c++)
+    {
+      DIOCOREPROTOCOL_CONNECTION* connection = Connections_GetAll()->Get(c);
+      if(!connection || !connection->Status_IsOperational() || IsViewerConnection(connection))
+        {
+          continue;
+        }
+
+      if(!producer1)
+        {
+          producer1 = GetProtocol1(connection);
+          if(producer1)
+            {
+              producerconnection1 = connection;
+            }
+        }
+
+      if(!producer2)
+        {
+          producer2 = GetProtocol2(connection);
+          if(producer2)
+            {
+              producerconnection2 = connection;
+            }
+        }
+    }
+
+  if(producer1 && producerconnection1)
+    {
+      if(producer1->GetTestState())
+        {
+          if(RelayUpdateClassToViewers(producerconnection1, NETCONN_COREPROTOCOL_UPDATECLASS_TESTSTATE, producer1->GetTestState()))
+            {
+              status = true;
+            }
+        }
+
+      if(producer1->GetAgentState())
+        {
+          if(RelayUpdateClassToViewers(producerconnection1, NETCONN_COREPROTOCOL_UPDATECLASS_AGENTSTATE, producer1->GetAgentState()))
+            {
+              status = true;
+            }
+        }
+    }
+
+  if(producer2 && producerconnection2)
+    {
+      if(producer2->GetSensorState())
+        {
+          if(RelayUpdateClassToViewers(producerconnection2, NETCONN_COREPROTOCOL_UPDATECLASS_SENSORSTATE, producer2->GetSensorState()))
+            {
+              status = true;
+            }
+        }
+
+      if(producer2->GetDeviceState())
+        {
+          if(RelayUpdateClassToViewers(producerconnection2, NETCONN_COREPROTOCOL_UPDATECLASS_DEVICESTATE, producer2->GetDeviceState()))
+            {
+              status = true;
+            }
+        }
+    }
+
+  return status;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::LockSessionStates()
+* @brief      Locks session-state mutex (UpdateClass mutate vs UI read).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::LockSessionStates()
+{
+  if(!sessionstates_xmutex)
+    {
+      return false;
+    }
+
+  sessionstates_xmutex->Lock();
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::UnLockSessionStates()
+* @brief      Unlocks session-state mutex.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::UnLockSessionStates()
+{
+  if(!sessionstates_xmutex)
+    {
+      return false;
+    }
+
+  sessionstates_xmutex->UnLock();
+  return true;
 }
 
 
@@ -704,21 +1836,54 @@ void NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::HandleEvent_CoreProtocolConnection
                                                                                   {
                                                                                     if(!connection->GetRegisterData())
                                                                                       {
-                                                                                        NETCONN_COREPROTOCOL_REGISTERDATA* registerdata = GEN_NEW NETCONN_COREPROTOCOL_REGISTERDATA();
+                                                                                        DIOCOREPROTOCOL_REGISTERDATA* registerdata = GEN_NEW DIOCOREPROTOCOL_REGISTERDATA();
                                                                                         if(registerdata)
                                                                                           {
-                                                                                            if(NETCONN::IsServer())
-                                                                                              {
-                                                                                                registerdata->SetAgentState(GEN_NEW NETCONN_AGENTSTATE(), true);
-                                                                                                registerdata->SetTestUpdateClass(GEN_NEW NETCONN_TESTUPDATECLASS(), true);
-                                                                                              }
-                                                                                             else if(netconn)
-                                                                                              {
-                                                                                                registerdata->SetAgentState(netconn->GetAgentState(), false);
-                                                                                                registerdata->SetTestUpdateClass(netconn->GetTestUpdateClass(), false);
-                                                                                              }
-
                                                                                             connection->SetRegisterData(registerdata);
+                                                                                          }
+                                                                                      }
+
+                                                                                    if(!NETCONN::IsServer() && netconn)
+                                                                                      {
+                                                                                        switch(NETCONN::GetProtocolType())
+                                                                                          {
+                                                                                            case NETCONN_COREPROTOCOL_PROTOCOLTYPE_2      : connection->SetProtocolID(NETCONN_COREPROTOCOL_PROTOCOL_ID_2);
+                                                                                                                                            break;
+
+                                                                                            case NETCONN_COREPROTOCOL_PROTOCOLTYPE_VIEWER : connection->SetProtocolID(NETCONN_COREPROTOCOL_PROTOCOL_ID_VIEWER);
+                                                                                                                                            break;
+
+                                                                                             default                                      : connection->SetProtocolID(NETCONN_COREPROTOCOL_PROTOCOL_ID_1);
+                                                                                                                                            break;
+                                                                                          }
+
+                                                                                        if((NETCONN::GetProtocolType() == NETCONN_COREPROTOCOL_PROTOCOLTYPE_1) ||
+                                                                                           (NETCONN::GetProtocolType() == NETCONN_COREPROTOCOL_PROTOCOLTYPE_VIEWER) ||
+                                                                                           (NETCONN::GetProtocolType() == 0))
+                                                                                          {
+                                                                                            NETCONN_COREPROTOCOL1* protocol1 = GEN_NEW NETCONN_COREPROTOCOL1();
+                                                                                            if(protocol1)
+                                                                                              {
+                                                                                                if(!protocol1->AttachStates(netconn->GetAgentState(), netconn->GetTestState()) ||
+                                                                                                   !SetProtocol1(connection, protocol1, true))
+                                                                                                  {
+                                                                                                    GEN_DELETE protocol1;
+                                                                                                  }
+                                                                                              }
+                                                                                          }
+
+                                                                                        if((NETCONN::GetProtocolType() == NETCONN_COREPROTOCOL_PROTOCOLTYPE_2) ||
+                                                                                           (NETCONN::GetProtocolType() == NETCONN_COREPROTOCOL_PROTOCOLTYPE_VIEWER))
+                                                                                          {
+                                                                                            NETCONN_COREPROTOCOL2* protocol2 = GEN_NEW NETCONN_COREPROTOCOL2();
+                                                                                            if(protocol2)
+                                                                                              {
+                                                                                                if(!protocol2->AttachStates(netconn->GetSensorState(), netconn->GetDeviceState()) ||
+                                                                                                   !SetProtocol2(connection, protocol2, true))
+                                                                                                  {
+                                                                                                    GEN_DELETE protocol2;
+                                                                                                  }
+                                                                                              }
                                                                                           }
                                                                                       }
 
@@ -731,6 +1896,24 @@ void NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::HandleEvent_CoreProtocolConnection
       case DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT_TYPE_STATUSCHANGE      : { DIOCOREPROTOCOL_CONNECTION* connection = event->GetConnection();                                                                                                 
                                                                                 if(connection)          
                                                                                   {
+                                                                                    if(NETCONN::IsServer() &&
+                                                                                       (event->GetNextStatus() == DIOCOREPROTOCOL_CONNECTION_STATUS_REGISTERED))
+                                                                                      {
+                                                                                        BindConnectionProtocolSchema(connection);
+                                                                                      }
+
+                                                                                    if(NETCONN::IsServer() &&
+                                                                                       ((event->GetNextStatus() == DIOCOREPROTOCOL_CONNECTION_STATUS_READY) ||
+                                                                                        (event->GetNextStatus() == DIOCOREPROTOCOL_CONNECTION_STATUS_ACTIVE)))
+                                                                                      {
+                                                                                        SyncViewersFromProducers();
+                                                                                      }
+
+                                                                                    if(event->GetNextStatus() == DIOCOREPROTOCOL_CONNECTION_STATUS_DISCONNECTED)
+                                                                                      {
+                                                                                        ReleaseConnectionProtocols(connection);
+                                                                                      }
+
                                                                                     XSTRING actualstatusstring;
                                                                                     XSTRING nextstatusstring;
 
@@ -775,17 +1958,162 @@ void NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::HandleEvent_CoreProtocolConnection
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
+* @fn         NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS* NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::EnsureConnectionProtocols(DIOCOREPROTOCOL_CONNECTION* connection)
+* @brief      Gets or creates the per-connection protocol list.
+* @note       INTERNAL
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS* NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::EnsureConnectionProtocols(DIOCOREPROTOCOL_CONNECTION* connection)
+{
+  if(!connection)
+    {
+      return NULL;
+    }
+
+  NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS* list = connectionprotocols.Get(connection);
+  if(list)
+    {
+      return list;
+    }
+
+  list = GEN_NEW NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS();
+  if(!list)
+    {
+      return NULL;
+    }
+
+  if(!connectionprotocols.Add(connection, list))
+    {
+      GEN_DELETE list;
+      return NULL;
+    }
+
+  return list;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS* NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::GetConnectionProtocols(DIOCOREPROTOCOL_CONNECTION* connection)
+* @brief      Gets the protocol list attached to a connection.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS* NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::GetConnectionProtocols(DIOCOREPROTOCOL_CONNECTION* connection)
+{
+  if(!connection)
+    {
+      return NULL;
+    }
+
+  return connectionprotocols.Get(connection);
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         NETCONN_COREPROTOCOL1* NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::GetProtocol1(DIOCOREPROTOCOL_CONNECTION* connection)
+* @brief      Gets the protocol-1 session module attached to a connection.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+NETCONN_COREPROTOCOL1* NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::GetProtocol1(DIOCOREPROTOCOL_CONNECTION* connection)
+{
+  NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS* list = GetConnectionProtocols(connection);
+  return list ? list->GetProtocol1() : NULL;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         NETCONN_COREPROTOCOL2* NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::GetProtocol2(DIOCOREPROTOCOL_CONNECTION* connection)
+* @brief      Gets the protocol-2 session module attached to a connection.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+NETCONN_COREPROTOCOL2* NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::GetProtocol2(DIOCOREPROTOCOL_CONNECTION* connection)
+{
+  NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS* list = GetConnectionProtocols(connection);
+  return list ? list->GetProtocol2() : NULL;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::SetProtocol1(...)
+* @brief      Attaches (or replaces) protocol-1 in the connection protocol list.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::SetProtocol1(DIOCOREPROTOCOL_CONNECTION* connection, NETCONN_COREPROTOCOL1* protocol1, bool takeownership)
+{
+  NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS* list = EnsureConnectionProtocols(connection);
+  if(!list)
+    {
+      return false;
+    }
+
+  return list->AddProtocol1(protocol1, takeownership);
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::SetProtocol2(...)
+* @brief      Attaches (or replaces) protocol-2 in the connection protocol list.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::SetProtocol2(DIOCOREPROTOCOL_CONNECTION* connection, NETCONN_COREPROTOCOL2* protocol2, bool takeownership)
+{
+  NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS* list = EnsureConnectionProtocols(connection);
+  if(!list)
+    {
+      return false;
+    }
+
+  return list->AddProtocol2(protocol2, takeownership);
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::ReleaseConnectionProtocols(DIOCOREPROTOCOL_CONNECTION* connection)
+* @brief      Releases the protocol list for a connection.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::ReleaseConnectionProtocols(DIOCOREPROTOCOL_CONNECTION* connection)
+{
+  NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS* list = connectionprotocols.Get(connection);
+  if(!list)
+    {
+      return false;
+    }
+
+  connectionprotocols.Delete(connection);
+  GEN_DELETE list;
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
 * @fn         void NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::Clean()
 * @brief      Cleans the object internal state.
 * @note       INTERNAL
 * @ingroup    EXAMPLES
 *
-* @return     void : Does not return a value.
-*
 *---------------------------------------------------------------------------------------------------------------------*/
 void NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::Clean()
 {
-  
+  protocol1_enabled      = false;
+  protocol2_enabled      = false;
+  viewerrelay            = NULL;
+  ownsviewerrelay        = false;
+  sessionstates_xmutex   = NULL;
+  suppress_viewer_sync   = false;
 }
 
 

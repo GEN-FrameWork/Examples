@@ -40,7 +40,7 @@
 
 #include "APPFlowConsole.h"
 
-#include "NetConn_CoreProtocol_Response.h"
+#include "NetConn_CoreProtocol_ConnectionsManager.h"
 
 
 
@@ -108,8 +108,10 @@ class DIOSCRAPERWEBUSERAGENTID;
 class DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT;
 class APPFLOWINTERNETSERVICES;
 class NETCONN_COREPROTOCOL_CONNECTIONSMANAGER;
-class NETCONN_AGENTSTATE;
-class NETCONN_TESTUPDATECLASS;
+class NETCONN_STATE_AGENT;
+class NETCONN_STATE_TEST;
+class NETCONN_STATE_SENSOR;
+class NETCONN_STATE_DEVICE;
 
 class NETCONN : public APPFLOWCONSOLE, public XOBSERVER, public XFSMACHINE
 {
@@ -124,12 +126,17 @@ class NETCONN : public APPFLOWCONSOLE, public XOBSERVER, public XFSMACHINE
     bool                                        AppProc_Update                                ();
     bool                                        AppProc_End                                   ();
 
-    static bool                                 IsServer                                      ();      
+    static bool                                 IsServer                                      ();
+    static XDWORD                               GetProtocolType                               ();
+
+    NETCONN_COREPROTOCOL_CONNECTIONSMANAGER*    GetConnectionsManager                         ();
 
     bool                                        KeyValidSecuences                             (int key); 
 
-    NETCONN_AGENTSTATE*                         GetAgentState                                 ();    
-    NETCONN_TESTUPDATECLASS*                    GetTestUpdateClass                            (); 
+    NETCONN_STATE_AGENT*                        GetAgentState                                 ();
+    NETCONN_STATE_TEST*                         GetTestState                                  ();
+    NETCONN_STATE_SENSOR*                       GetSensorState                                ();
+    NETCONN_STATE_DEVICE*                       GetDeviceState                                ();
 
     bool                                        Show_TestUpdateClass                          ();
     bool                                        Show_ConnectionsStatus                        ();
@@ -145,13 +152,15 @@ class NETCONN : public APPFLOWCONSOLE, public XOBSERVER, public XFSMACHINE
     XTIMER*                                     xtimerupdateconsole;
     XMUTEX*                                     xmutexshowallstatus;    
 
-    bool                                        modeserver;   
+    bool                                        modeserver;
+    XDWORD                                      protocoltype; // 0=server, 1=CLIENT1, 2=CLIENT2, 3=VIEWER
 
-    NETCONN_COREPROTOCOL_CONNECTIONSMANAGER*    connectionsmanager; 
-    NETCONN_COREPROTOCOL_RESPONSE               response;
+    NETCONN_COREPROTOCOL_CONNECTIONSMANAGER*    connectionsmanager;
 
-    NETCONN_AGENTSTATE*                         agentstate;
-    NETCONN_TESTUPDATECLASS*                    testupdateclass;
+    NETCONN_STATE_AGENT*                        agentstate;
+    NETCONN_STATE_TEST*                         teststate;
+    NETCONN_STATE_SENSOR*                       sensorstate;
+    NETCONN_STATE_DEVICE*                       devicestate;
 };
 
 
