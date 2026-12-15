@@ -77,274 +77,6 @@
 
 
 
-#ifdef DIO_STREAMTLS_ACTIVE
-/**-------------------------------------------------------------------------------------------------------------------
-*
-* @fn         bool NETCONN_CoreProtocol_LoadFileBuffer(XCHAR* relativeorabsolute, XBUFFER& out)
-* @brief      Load a PEM/binary file from ROOT assets or an absolute path into out.
-* @ingroup    EXAMPLES
-*
-*---------------------------------------------------------------------------------------------------------------------*/
-static bool NETCONN_CoreProtocol_LoadFileBuffer(XCHAR* relativeorabsolute, XBUFFER& out)
-{
-  if(!relativeorabsolute || !relativeorabsolute[0])
-    {
-      return false;
-    }
-
-  out.Empty();
-
-  XPATH xpath;
-  bool  absolute = false;
-
-  // Absolute Windows (C:\...) or POSIX (/...) paths skip ROOT assets prefix.
-  if((relativeorabsolute[0] == _C('/')) || (relativeorabsolute[0] == _C('\\')))
-    {
-      absolute = true;
-    }
-   else if(relativeorabsolute[1] == _C(':'))
-    {
-      absolute = true;
-    }
-
-  if(absolute)
-    {
-      xpath = relativeorabsolute;
-    }
-   else
-    {
-      GEN_XPATHSMANAGER.GetPathOfSection(XPATHSMANAGERSECTIONTYPE_ROOT, xpath);
-      xpath.Slash_Add();
-      xpath += relativeorabsolute;
-    }
-
-  XFILE* file = GEN_XFACTORY.Create_File();
-  if(!file)
-    {
-      return false;
-    }
-
-  bool status = false;
-
-  if(file->Open(xpath, true))
-    {
-      XDWORD size = (XDWORD)file->GetSize();
-      if(size && out.Resize(size))
-        {
-          status = file->Read(out.Get(), size);
-        }
-
-      file->Close();
-    }
-
-  GEN_XFACTORY.Delete_File(file);
-
-  if(!status)
-    {
-      out.Empty();
-    }
-
-  return status;
-}
-
-
-/**-------------------------------------------------------------------------------------------------------------------
-*
-* @fn         bool NETCONN_CoreProtocol_ApplyLocalCredentials(DIOSTREAMTLSCONFIG* config, XCHAR* certificatepath, XCHAR* privatekeypath, XCHAR* password)
-* @brief      Load a PEM certificate/private key pair into local TLS credentials.
-* @ingroup    EXAMPLES
-*
-*---------------------------------------------------------------------------------------------------------------------*/
-static bool NETCONN_CoreProtocol_ApplyLocalCredentials(DIOSTREAMTLSCONFIG* config, XCHAR* certificatepath, XCHAR* privatekeypath, XCHAR* password, bool validateserverleaf)
-{
-  XBUFFER certdata;
-  XBUFFER keydata;
-
-  if(!config || !certificatepath || !certificatepath[0] || !privatekeypath || !privatekeypath[0])
-    {
-      return false;
-    }
-
-  if(!NETCONN_CoreProtocol_LoadFileBuffer(certificatepath, certdata) ||
-     !NETCONN_CoreProtocol_LoadFileBuffer(privatekeypath, keydata))
-    {
-      return false;
-    }
-
-  XVECTOR<XBUFFER*> certificatechain;
-  CIPHERKEY*        privatekey = NULL;
-
-  if(!CIPHERCREDENTIALSLOADER::Credentials_Load(certdata, keydata, password, certificatechain, privatekey))
-    {
-      return false;
-    }
-
-  bool status = true;
-
-  for(XDWORD c=0; c<certificatechain.GetSize(); c++)
-    {
-      XBUFFER* certificate = certificatechain.Get(c);
-      if(!certificate || !config->LocalCertificate_Add((*certificate)))
-        {
-          status = false;
-          break;
-        }
-    }
-
-  if(status)
-    {
-      status = config->SetLocalPrivateKey(privatekey);
-    }
-
-  CIPHERCREDENTIALSLOADER::Certificates_Delete(certificatechain);
-  CIPHERCREDENTIALSLOADER::PrivateKey_Delete(privatekey);
-
-  if(!status || !config->HasLocalCredentials())
-    {
-      return false;
-    }
-
-  // LocalCredentials_Validate() enforces serverAuth leaf policy; skip for mTLS client leaves.
-  if(validateserverleaf && !config->LocalCredentials_Validate())
-    {
-      return false;
-    }
-
-  return true;
-}
-
-
-/**-------------------------------------------------------------------------------------------------------------------
-*
-* @fn         bool NETCONN_CoreProtocol_ApplyTrustedRoots(DIOSTREAMTLSCONFIG* config, XCHAR* trustedrootpath, bool forclientauth)
-* @brief      Load CA PEM into trusted roots (server verify) or client-trusted roots (mTLS).
-* @ingroup    EXAMPLES
-*
-*---------------------------------------------------------------------------------------------------------------------*/
-static bool NETCONN_CoreProtocol_ApplyTrustedRoots(DIOSTREAMTLSCONFIG* config, XCHAR* trustedrootpath, bool forclientauth)
-{
-  if(!config || !trustedrootpath || !trustedrootpath[0])
-    {
-      return false;
-    }
-
-  XBUFFER rootdata;
-  if(!NETCONN_CoreProtocol_LoadFileBuffer(trustedrootpath, rootdata))
-    {
-      return false;
-    }
-
-  XVECTOR<XBUFFER*> roots;
-  if(!CIPHERCREDENTIALSLOADER::Certificates_Load(rootdata, roots))
-    {
-      return false;
-    }
-
-  bool status = true;
-  for(XDWORD c=0; c<roots.GetSize(); c++)
-    {
-      XBUFFER* root = roots.Get(c);
-      if(!root)
-        {
-          status = false;
-          break;
-        }
-
-      if(forclientauth)
-        {
-          if(!config->ClientTrustedRoot_Add((*root)))
-            {
-              status = false;
-              break;
-            }
-        }
-       else
-        {
-          if(!config->TrustedRoot_Add((*root)))
-            {
-              status = false;
-              break;
-            }
-        }
-    }
-
-  CIPHERCREDENTIALSLOADER::Certificates_Delete(roots);
-  return status;
-}
-
-
-/**-------------------------------------------------------------------------------------------------------------------
-*
-* @fn         bool NETCONN_CoreProtocol_ApplyTLSCredentials(DIOSTREAMTLSCONFIG* config, bool isserver, bool mtls)
-* @brief      Load certificate/private key/trusted root from [coreprotocol] into the TLS config.
-* @ingroup    EXAMPLES
-*
-*---------------------------------------------------------------------------------------------------------------------*/
-static bool NETCONN_CoreProtocol_ApplyTLSCredentials(DIOSTREAMTLSCONFIG* config, bool isserver, bool mtls)
-{
-  if(!config)
-    {
-      return false;
-    }
-
-  XSTRING* certificatepath       = APPFLOW_CFG.CoreProtocol_GetCertificate();
-  XSTRING* privatekeypath        = APPFLOW_CFG.CoreProtocol_GetPrivateKey();
-  XSTRING* password              = APPFLOW_CFG.CoreProtocol_GetPrivateKeyPassword();
-  XSTRING* trustedrootpath       = APPFLOW_CFG.CoreProtocol_GetTrustedRoot();
-  XSTRING* clientcertificatepath = APPFLOW_CFG.CoreProtocol_GetClientCertificate();
-  XSTRING* clientprivatekeypath  = APPFLOW_CFG.CoreProtocol_GetClientPrivateKey();
-  XCHAR*   passwordcstr          = (password && !password->IsEmpty())?password->Get():NULL;
-
-  if(isserver)
-    {
-      if(!certificatepath || !privatekeypath ||
-         !NETCONN_CoreProtocol_ApplyLocalCredentials(config, certificatepath->Get(), privatekeypath->Get(), passwordcstr, true))
-        {
-          return false;
-        }
-
-      if(mtls)
-        {
-          if(!trustedrootpath || trustedrootpath->IsEmpty() ||
-             !NETCONN_CoreProtocol_ApplyTrustedRoots(config, trustedrootpath->Get(), true))
-            {
-              return false;
-            }
-
-          config->SetClientAuthenticationMode(DIOSTREAMTLS_CLIENTAUTHENTICATION_MODE_REQUIRED);
-        }
-
-      return true;
-    }
-
-  if(trustedrootpath && !trustedrootpath->IsEmpty())
-    {
-      if(!NETCONN_CoreProtocol_ApplyTrustedRoots(config, trustedrootpath->Get(), false))
-        {
-          return false;
-        }
-    }
-
-  if(mtls)
-    {
-      if(!clientcertificatepath || !clientprivatekeypath ||
-         !NETCONN_CoreProtocol_ApplyLocalCredentials(config, clientcertificatepath->Get(), clientprivatekeypath->Get(), passwordcstr, false))
-        {
-          return false;
-        }
-    }
-
-  if(config->GetRemoteURL() && !config->GetRemoteURL()->IsEmpty())
-    {
-      config->GetServerName()->Set(config->GetRemoteURL()->Get());
-    }
-
-  return true;
-}
-#endif
-
-
-
 /*---- PRECOMPILATION INCLUDES ---------------------------------------------------------------------------------------*/
 
 #include "GEN_Control.h"
@@ -511,7 +243,7 @@ bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::Ini(bool isserver)
               diostreamTLSCFG->GetRemoteURL()->Set(_L(""));
             }
 
-          if(!NETCONN_CoreProtocol_ApplyTLSCredentials(diostreamTLSCFG, isserver, authmode == DIOCOREPROTOCOL_AUTHENTICATIONMODE_MTLS))
+          if(!ApplyTLSCredentials(diostreamTLSCFG, isserver, authmode == DIOCOREPROTOCOL_AUTHENTICATIONMODE_MTLS))
             {
               GEN_DELETE diostreamTLSCFG;
               return false;
@@ -2096,6 +1828,276 @@ bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::ReleaseConnectionProtocols(DIOCORE
   GEN_DELETE list;
   return true;
 }
+
+
+#ifdef DIO_STREAMTLS_ACTIVE
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::LoadFileBuffer(XCHAR* relativeorabsolute, XBUFFER& out)
+* @brief      Load a PEM/binary file from ROOT assets or an absolute path into out.
+* @note       INTERNAL
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::LoadFileBuffer(XCHAR* relativeorabsolute, XBUFFER& out)
+{
+  if(!relativeorabsolute || !relativeorabsolute[0])
+    {
+      return false;
+    }
+
+  out.Empty();
+
+  XPATH xpath;
+  bool  absolute = false;
+
+  // Absolute Windows (C:\...) or POSIX (/...) paths skip ROOT assets prefix.
+  if((relativeorabsolute[0] == _C('/')) || (relativeorabsolute[0] == _C('\\')))
+    {
+      absolute = true;
+    }
+   else if(relativeorabsolute[1] == _C(':'))
+    {
+      absolute = true;
+    }
+
+  if(absolute)
+    {
+      xpath = relativeorabsolute;
+    }
+   else
+    {
+      GEN_XPATHSMANAGER.GetPathOfSection(XPATHSMANAGERSECTIONTYPE_ROOT, xpath);
+      xpath.Slash_Add();
+      xpath += relativeorabsolute;
+    }
+
+  XFILE* file = GEN_XFACTORY.Create_File();
+  if(!file)
+    {
+      return false;
+    }
+
+  bool status = false;
+
+  if(file->Open(xpath, true))
+    {
+      XDWORD size = (XDWORD)file->GetSize();
+      if(size && out.Resize(size))
+        {
+          status = file->Read(out.Get(), size);
+        }
+
+      file->Close();
+    }
+
+  GEN_XFACTORY.Delete_File(file);
+
+  if(!status)
+    {
+      out.Empty();
+    }
+
+  return status;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::ApplyLocalCredentials(...)
+* @brief      Load a PEM certificate/private key pair into local TLS credentials.
+* @note       INTERNAL
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::ApplyLocalCredentials(DIOSTREAMTLSCONFIG* config, XCHAR* certificatepath, XCHAR* privatekeypath, XCHAR* password, bool validateserverleaf)
+{
+  XBUFFER certdata;
+  XBUFFER keydata;
+
+  if(!config || !certificatepath || !certificatepath[0] || !privatekeypath || !privatekeypath[0])
+    {
+      return false;
+    }
+
+  if(!LoadFileBuffer(certificatepath, certdata) || !LoadFileBuffer(privatekeypath, keydata))
+    {
+      return false;
+    }
+
+  XVECTOR<XBUFFER*> certificatechain;
+  CIPHERKEY*        privatekey = NULL;
+
+  if(!CIPHERCREDENTIALSLOADER::Credentials_Load(certdata, keydata, password, certificatechain, privatekey))
+    {
+      return false;
+    }
+
+  bool status = true;
+
+  for(XDWORD c=0; c<certificatechain.GetSize(); c++)
+    {
+      XBUFFER* certificate = certificatechain.Get(c);
+      if(!certificate || !config->LocalCertificate_Add((*certificate)))
+        {
+          status = false;
+          break;
+        }
+    }
+
+  if(status)
+    {
+      status = config->SetLocalPrivateKey(privatekey);
+    }
+
+  CIPHERCREDENTIALSLOADER::Certificates_Delete(certificatechain);
+  CIPHERCREDENTIALSLOADER::PrivateKey_Delete(privatekey);
+
+  if(!status || !config->HasLocalCredentials())
+    {
+      return false;
+    }
+
+  // LocalCredentials_Validate() enforces serverAuth leaf policy; skip for mTLS client leaves.
+  if(validateserverleaf && !config->LocalCredentials_Validate())
+    {
+      return false;
+    }
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::ApplyTrustedRoots(...)
+* @brief      Load CA PEM into trusted roots (server verify) or client-trusted roots (mTLS).
+* @note       INTERNAL
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::ApplyTrustedRoots(DIOSTREAMTLSCONFIG* config, XCHAR* trustedrootpath, bool forclientauth)
+{
+  if(!config || !trustedrootpath || !trustedrootpath[0])
+    {
+      return false;
+    }
+
+  XBUFFER rootdata;
+  if(!LoadFileBuffer(trustedrootpath, rootdata))
+    {
+      return false;
+    }
+
+  XVECTOR<XBUFFER*> roots;
+  if(!CIPHERCREDENTIALSLOADER::Certificates_Load(rootdata, roots))
+    {
+      return false;
+    }
+
+  bool status = true;
+  for(XDWORD c=0; c<roots.GetSize(); c++)
+    {
+      XBUFFER* root = roots.Get(c);
+      if(!root)
+        {
+          status = false;
+          break;
+        }
+
+      if(forclientauth)
+        {
+          if(!config->ClientTrustedRoot_Add((*root)))
+            {
+              status = false;
+              break;
+            }
+        }
+       else
+        {
+          if(!config->TrustedRoot_Add((*root)))
+            {
+              status = false;
+              break;
+            }
+        }
+    }
+
+  CIPHERCREDENTIALSLOADER::Certificates_Delete(roots);
+  return status;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::ApplyTLSCredentials(...)
+* @brief      Load certificate/private key/trusted root from [coreprotocol] into the TLS config.
+* @note       INTERNAL
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::ApplyTLSCredentials(DIOSTREAMTLSCONFIG* config, bool isserver, bool mtls)
+{
+  if(!config)
+    {
+      return false;
+    }
+
+  XSTRING* certificatepath       = APPFLOW_CFG.CoreProtocol_GetCertificate();
+  XSTRING* privatekeypath        = APPFLOW_CFG.CoreProtocol_GetPrivateKey();
+  XSTRING* password              = APPFLOW_CFG.CoreProtocol_GetPrivateKeyPassword();
+  XSTRING* trustedrootpath       = APPFLOW_CFG.CoreProtocol_GetTrustedRoot();
+  XSTRING* clientcertificatepath = APPFLOW_CFG.CoreProtocol_GetClientCertificate();
+  XSTRING* clientprivatekeypath  = APPFLOW_CFG.CoreProtocol_GetClientPrivateKey();
+  XCHAR*   passwordcstr          = (password && !password->IsEmpty())?password->Get():NULL;
+
+  if(isserver)
+    {
+      if(!certificatepath || !privatekeypath ||
+         !ApplyLocalCredentials(config, certificatepath->Get(), privatekeypath->Get(), passwordcstr, true))
+        {
+          return false;
+        }
+
+      if(mtls)
+        {
+          if(!trustedrootpath || trustedrootpath->IsEmpty() ||
+             !ApplyTrustedRoots(config, trustedrootpath->Get(), true))
+            {
+              return false;
+            }
+
+          config->SetClientAuthenticationMode(DIOSTREAMTLS_CLIENTAUTHENTICATION_MODE_REQUIRED);
+        }
+
+      return true;
+    }
+
+  if(trustedrootpath && !trustedrootpath->IsEmpty())
+    {
+      if(!ApplyTrustedRoots(config, trustedrootpath->Get(), false))
+        {
+          return false;
+        }
+    }
+
+  if(mtls)
+    {
+      if(!clientcertificatepath || !clientprivatekeypath ||
+         !ApplyLocalCredentials(config, clientcertificatepath->Get(), clientprivatekeypath->Get(), passwordcstr, false))
+        {
+          return false;
+        }
+    }
+
+  if(config->GetRemoteURL() && !config->GetRemoteURL()->IsEmpty())
+    {
+      config->GetServerName()->Set(config->GetRemoteURL()->Get());
+    }
+
+  return true;
+}
+#endif
 
 
 /**-------------------------------------------------------------------------------------------------------------------

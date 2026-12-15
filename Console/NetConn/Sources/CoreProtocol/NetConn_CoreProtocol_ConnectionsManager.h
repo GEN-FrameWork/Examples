@@ -53,6 +53,8 @@
 class DIOCOREPROTOCOL_CFG;
 class DIOCOREPROTOCOL_CONNECTION;
 class DIOCOREPROTOCOL_CONNECTIONSMANAGER;
+class DIOSTREAMTLSCONFIG;
+class XBUFFER;
 class XSERIALIZABLE;
 
 
@@ -161,6 +163,13 @@ class NETCONN_COREPROTOCOL_CONNECTIONSMANAGER :  public DIOCOREPROTOCOL_CONNECTI
 
     bool                                  EnqueueViewerUpdate                           (DIOCOREPROTOCOL_CONNECTION* viewerconnection, XCHAR* classname, XBUFFER& content);
     bool                                  SendViewerUpdate                              (DIOCOREPROTOCOL_CONNECTION* viewerconnection, XCHAR* classname, XBUFFER& content);
+
+    #ifdef DIO_STREAMTLS_ACTIVE
+    static bool                           LoadFileBuffer                                (XCHAR* relativeorabsolute, XBUFFER& out);
+    static bool                           ApplyLocalCredentials                         (DIOSTREAMTLSCONFIG* config, XCHAR* certificatepath, XCHAR* privatekeypath, XCHAR* password, bool validateserverleaf);
+    static bool                           ApplyTrustedRoots                             (DIOSTREAMTLSCONFIG* config, XCHAR* trustedrootpath, bool forclientauth);
+    static bool                           ApplyTLSCredentials                           (DIOSTREAMTLSCONFIG* config, bool isserver, bool mtls);
+    #endif
 
     void                                  Clean                                         ();
 
