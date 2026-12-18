@@ -41,7 +41,7 @@
 #define NETCONN_CFG_COREPROTOCOL_TRANSPORTTYPE                NL("transporttype")
 #define NETCONN_CFG_COREPROTOCOL_TRANSPORTCONFIG              NL("transportconfig")
 #define NETCONN_CFG_COREPROTOCOL_SERIALIZATIONFORMAT          NL("serializationformat")
-#define NETCONN_CFG_COREPROTOCOL_USETLS                       NL("usetls")
+#define NETCONN_CFG_COREPROTOCOL_CIPHERMODE                   NL("ciphermode")
 #define NETCONN_CFG_COREPROTOCOL_AUTHMODE                     NL("authmode")
 #define NETCONN_CFG_COREPROTOCOL_CERTIFICATE                  NL("certificate")
 #define NETCONN_CFG_COREPROTOCOL_PRIVATEKEY                   NL("privatekey")
@@ -49,6 +49,13 @@
 #define NETCONN_CFG_COREPROTOCOL_TRUSTEDROOT                  NL("trustedroot")
 #define NETCONN_CFG_COREPROTOCOL_CLIENTCERTIFICATE            NL("clientcertificate")
 #define NETCONN_CFG_COREPROTOCOL_CLIENTPRIVATEKEY             NL("clientprivatekey")
+#define NETCONN_CFG_COREPROTOCOL_TIMESYNCENABLE               NL("timesyncenable")
+#define NETCONN_CFG_COREPROTOCOL_TIMESYNCINTERVAL             NL("timesyncinterval")
+#define NETCONN_CFG_COREPROTOCOL_CHANNELMODE                  NL("channelmode")
+#define NETCONN_CFG_COREPROTOCOL_HALF_TIMEOUTBUSFREE          NL("half_timeoutbusfree")
+#define NETCONN_CFG_COREPROTOCOL_HALF_TIMEOUTSENDDATA         NL("half_timeoutsenddata")
+#define NETCONN_CFG_COREPROTOCOL_HALF_MAXRETRIES              NL("half_maxretries")
+#define NETCONN_CFG_COREPROTOCOL_HALF_MAXFRAMESIZE            NL("half_maxframesize")
 
 #define NETCONN_APPFLOW_CFG_DEFAULT_REMARK_COLUMN             98
 
@@ -69,7 +76,7 @@ class NETCONN_CFG : public APPFLOWCFG
     XSTRING*                        CoreProtocol_GetTransportType       ();
     XSTRING*                        CoreProtocol_GetTransportConfig     ();
     XSTRING*                        CoreProtocol_GetSerializationFormat ();
-    bool                            CoreProtocol_IsTLS                  ();
+    XSTRING*                        CoreProtocol_GetCipherMode          ();
     XSTRING*                        CoreProtocol_GetAuthMode            ();
     XSTRING*                        CoreProtocol_GetCertificate         ();
     XSTRING*                        CoreProtocol_GetPrivateKey          ();
@@ -77,6 +84,13 @@ class NETCONN_CFG : public APPFLOWCFG
     XSTRING*                        CoreProtocol_GetTrustedRoot         ();
     XSTRING*                        CoreProtocol_GetClientCertificate   ();
     XSTRING*                        CoreProtocol_GetClientPrivateKey    ();
+    bool                            CoreProtocol_GetTimeSyncEnable      ();
+    int                             CoreProtocol_GetTimeSyncInterval    ();
+    XSTRING*                        CoreProtocol_GetChannelMode         ();
+    int                             CoreProtocol_GetHalfTimeOutBusFree  ();
+    int                             CoreProtocol_GetHalfTimeOutSendData ();
+    int                             CoreProtocol_GetHalfMaxRetries      ();
+    int                             CoreProtocol_GetHalfMaxFrameSize    ();
    
   private:
                                     NETCONN_CFG                       (XCHAR* namefile);
@@ -94,7 +108,7 @@ class NETCONN_CFG : public APPFLOWCFG
     XSTRING                         coreprotocol_transporttype;
     XSTRING                         coreprotocol_transportconfig;
     XSTRING                         coreprotocol_serializationformat;
-    bool                            coreprotocol_usetls;
+    XSTRING                         coreprotocol_ciphermode;
     XSTRING                         coreprotocol_authmode;
     XSTRING                         coreprotocol_certificate;
     XSTRING                         coreprotocol_privatekey;
@@ -102,6 +116,13 @@ class NETCONN_CFG : public APPFLOWCFG
     XSTRING                         coreprotocol_trustedroot;
     XSTRING                         coreprotocol_clientcertificate;
     XSTRING                         coreprotocol_clientprivatekey;
+    bool                            coreprotocol_timesyncenable;
+    int                             coreprotocol_timesyncinterval;
+    XSTRING                         coreprotocol_channelmode;
+    int                             coreprotocol_half_timeoutbusfree;
+    int                             coreprotocol_half_timeoutsenddata;
+    int                             coreprotocol_half_maxretries;
+    int                             coreprotocol_half_maxframesize;
 };
 
 

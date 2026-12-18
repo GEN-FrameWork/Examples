@@ -1,5 +1,5 @@
 # --------------------------------------------------------------------
-# GraphicsFormats : Example of graphics: Graphics Formats (SVG, PNG, JPG, MP4).
+# GraphicsFormats : Example of graphics: Graphics Formats (SVG, DXF, PNG, JPG, MP4).
 # GEN FrameWork
 # --------------------------------------------------------------------
 

@@ -63,6 +63,7 @@
 #include "XScheduler.h"
 #include "XScheduler_XEvent.h"
 #include "XThread.h"
+#include "XThreadCollected.h"
 #include "XTrace.h"
 #include "XObserver.h"
 
@@ -261,6 +262,16 @@ bool NETCONN::AppProc_Ini()
               protocoltype = NETCONN_COREPROTOCOL_PROTOCOLTYPE_1;
             }
         }
+
+      XSTRING* param2 = (XSTRING*)GetExecParams()->Get(1);
+      if(param2 && !param2->Compare(NL("FILEASK"), true))
+        {
+          autofileask = true;
+        }
+       else if(param2 && !param2->Compare(NL("FILESEND"), true))
+        {
+          autofilesend = true;
+        }
     }
 
   //--------------------------------------------------------------------------------------------------
@@ -334,6 +345,9 @@ bool NETCONN::AppProc_FirstUpdate()
 
   xtimerupdateconsole = GEN_XFACTORY.CreateTimer();
   if(!xtimerupdateconsole) return false;
+
+  xtimertransportrecover = GEN_XFACTORY.CreateTimer();
+  if(!xtimertransportrecover) return false;
   
   //--------------------------------------------------------------------------------------------------
 
@@ -391,15 +405,45 @@ bool NETCONN::AppProc_FirstUpdate()
           connectionsmanager->EnableProtocol2();
         }
 
+      // Ini configures UART/TCPIP DIOSTREAM; NetConn retries Close/Open if the link is down.
       if(!connectionsmanager->Ini(modeserver))
         {
+          XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, NL("[NetConn] ConnectionsManager Ini failed (will keep UI alive if possible)"));
+          delete connectionsmanager;
+          connectionsmanager = NULL;
           return false;
         }
 
       SubscribeEvent(DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT_TYPE_COMMANDRESPONSE , connectionsmanager);     
       SubscribeEvent(DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT_TYPE_UPDATECLASS     , connectionsmanager);     
-      SubscribeEvent(DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT_TYPE_ASKUPDATECLASS  , connectionsmanager);     
+      SubscribeEvent(DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT_TYPE_ASKUPDATECLASS  , connectionsmanager);
+
+      if(!connectionsmanager->DIOStream_IsReady())
+        {
+          // Give TCP/TLS listen or client dial a moment before recover. Do not Close a
+          // stream that already reached Connected/Authenticated during Ini.
+          GEN_XSLEEP.MilliSeconds(200);
+          if(!connectionsmanager->DIOStream_IsReady())
+            {
+              XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, NL("[NetConn] DIOStream not ready — NetConn retries until exit (ESC)"));
+              connectionsmanager->DIOStream_TryRecover();
+            }
+        }
     }
+
+  #ifdef DIO_COREPROTOCOL_FILETRANSFER_ACTIVE
+  filetransfer_xmutex = GEN_XFACTORY.Create_Mutex();
+  if(!filetransfer_xmutex)
+    {
+      return false;
+    }
+
+  filetransfer_xthread = CREATEXTHREAD(XTHREADGROUPID_APPOWNER, NL("NETCONN::FileTransfer"), ThreadFileTransfer, (void*)this);
+  if(!filetransfer_xthread || !filetransfer_xthread->Ini())
+    {
+      return false;
+    }
+  #endif
 
   //--------------------------------------------------------------------------------------------------
   
@@ -433,6 +477,8 @@ bool NETCONN::AppProc_Update()
 
           case NETCONN_XFSMSTATE_UPDATE     : if(GetExitType() == APPFLOWBASE_EXITTYPE_UNKNOWN)
                                                 {
+                                                  // Paint UI before TLS Open recover: Open is sync and can block
+                                                  // this thread for seconds (Client1 console stayed blank).
                                                   if(xtimerupdateconsole)
                                                     {
                                                           if(xtimerupdateconsole->GetMeasureMilliSeconds() >= 500)
@@ -446,11 +492,68 @@ bool NETCONN::AppProc_Update()
                                                           xtimerupdateconsole->Reset(); 
                                                         }
 
+                                                      if(autofileask && !autofileask_done && !modeserver && connectionsmanager)
+                                                        {
+                                                          DIOCOREPROTOCOL_CONNECTION* connection = NULL;
+
+                                                          for(XDWORD c=0; c<connectionsmanager->Connections_GetAll()->GetSize(); c++)
+                                                            {
+                                                              DIOCOREPROTOCOL_CONNECTION* candidate = connectionsmanager->Connections_Get(c);
+                                                              if(candidate && candidate->Status_IsOperational() && candidate->CompletedInitialUpdateClasses())
+                                                                {
+                                                                  connection = candidate;
+                                                                  break;
+                                                                }
+                                                            }
+
+                                                          if(connection && !connection->HalfDuplex_HasPendingRequest() && !connection->Channel_IsLongOperation())
+                                                            {
+                                                              autofileask_done = true;
+                                                              KeyValidSecuences('A');
+                                                            }
+                                                        }
+
+                                                      if(autofilesend && !autofilesend_done && !modeserver && connectionsmanager)
+                                                        {
+                                                          DIOCOREPROTOCOL_CONNECTION* connection = NULL;
+
+                                                          for(XDWORD c=0; c<connectionsmanager->Connections_GetAll()->GetSize(); c++)
+                                                            {
+                                                              DIOCOREPROTOCOL_CONNECTION* candidate = connectionsmanager->Connections_Get(c);
+                                                              if(candidate && candidate->Status_IsOperational() && candidate->CompletedInitialUpdateClasses())
+                                                                {
+                                                                  connection = candidate;
+                                                                  break;
+                                                                }
+                                                            }
+
+                                                          // Wait out initial TimeSync so HALF File_Send does not collide with HB.
+                                                          if(connection &&
+                                                             !connection->TimeSync_IsDue() &&
+                                                             !connection->HalfDuplex_HasPendingRequest() &&
+                                                             !connection->Channel_IsLongOperation() &&
+                                                             !connection->Channel_IsBusyTraffic())
+                                                            {
+                                                              autofilesend_done = true;
+                                                              KeyValidSecuences('S');
+                                                            }
+                                                        }
+
                                                       if(console->KBHit())
                                                         {
                                                           int key = console->GetChar();
                                                           KeyValidSecuences(key);
                                                         }
+                                                    }
+
+                                                  if(connectionsmanager && xtimertransportrecover &&
+                                                     (xtimertransportrecover->GetMeasureMilliSeconds() >= 2000))
+                                                    {
+                                                      if(!connectionsmanager->DIOStream_IsReady())
+                                                        {
+                                                          connectionsmanager->DIOStream_TryRecover();
+                                                        }
+                                                      xtimertransportrecover->Reset();
                                                     }
                                                 }
                                              break;
@@ -504,6 +607,34 @@ bool NETCONN::AppProc_End()
 
   //--------------------------------------------------------------------------------------
 
+  #ifdef DIO_COREPROTOCOL_FILETRANSFER_ACTIVE
+  if(filetransfer_xmutex)
+    {
+      filetransfer_xmutex->Lock();
+      filetransfer_pending = false;
+      if(filetransfer_connection)
+        {
+          filetransfer_connection->Channel_AbortPendingResult();
+          filetransfer_connection->Channel_ClearChunkAssemblies();
+        }
+      filetransfer_connection = NULL;
+      filetransfer_xmutex->UnLock();
+    }
+
+  if(filetransfer_xthread)
+    {
+      filetransfer_xthread->End();
+      DELETEXTHREAD(XTHREADGROUPID_APPOWNER, filetransfer_xthread);
+      filetransfer_xthread = NULL;
+    }
+
+  if(filetransfer_xmutex)
+    {
+      GEN_XFACTORY.Delete_Mutex(filetransfer_xmutex);
+      filetransfer_xmutex = NULL;
+    }
+  #endif
+
   if(connectionsmanager)
     {
       UnSubscribeEvent(DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT_TYPE_COMMANDRESPONSE , connectionsmanager);
@@ -529,6 +660,12 @@ bool NETCONN::AppProc_End()
     {
       GEN_XFACTORY.DeleteTimer(xtimerupdateconsole);
       xtimerupdateconsole = NULL;
+    }
+
+  if(xtimertransportrecover)
+    {
+      GEN_XFACTORY.DeleteTimer(xtimertransportrecover);
+      xtimertransportrecover = NULL;
     }
 
   //--------------------------------------------------------------------------------------
@@ -709,9 +846,7 @@ bool NETCONN::KeyValidSecuences(int key)
                       DIOCOREPROTOCOL_CONNECTION* connection = NULL;
                       XPATH                       originpath;
                       XPATH                       destinationpath;
-                      bool                        status     = false;
 
-                      // Prefer the first operational peer when several connections exist.
                       for(XDWORD c=0; c<connectionsmanager->Connections_GetAll()->GetSize(); c++)
                         {
                           DIOCOREPROTOCOL_CONNECTION* candidate = connectionsmanager->Connections_Get(c);
@@ -739,26 +874,10 @@ bool NETCONN::KeyValidSecuences(int key)
                       destinationpath.Slash_Add();
                       destinationpath += NETCONN_FILETRANSFER_DESTINATION;
 
-                      {
-                        XTIMER* waittimer = GEN_XFACTORY.CreateTimer();
-                        while(connection->HalfDuplex_HasPendingRequest())
-                          {
-                            if(!waittimer || (waittimer->GetMeasureSeconds() >= 5))
-                              {
-                                break;
-                              }
-
-                            GEN_XSLEEP.MilliSeconds(20);
-                          }
-                        GEN_XFACTORY.DeleteTimer(waittimer);
-                      }
-
-                      if(!connection->HalfDuplex_HasPendingRequest())
+                      if(!FileTransfer_StartAsync(connection, false, originpath.Get(), destinationpath.Get()))
                         {
-                          status = connection->File_Send(originpath.Get(), destinationpath.Get(), 10);
+                          XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, NL("[NetConn] File_Send busy or not started: %s -> %s"), originpath.Get(), destinationpath.Get());
                         }
-
-                      XTRACE_PRINTCOLOR((status?XTRACE_COLOR_BLUE:XTRACE_COLOR_RED), NL("[NetConn] File_Send %s -> %s : %s"), originpath.Get(), destinationpath.Get(), status?TL(NETCONN_TRANSLATEID_NETCONN_OK):TL(NETCONN_TRANSLATEID_NETCONN_ERROR));
                     }
                   break;
 
@@ -767,9 +886,7 @@ bool NETCONN::KeyValidSecuences(int key)
                       DIOCOREPROTOCOL_CONNECTION* connection = NULL;
                       XPATH                       originpath;
                       XPATH                       destinationpath;
-                      bool                        status     = false;
 
-                      // Prefer the first operational peer when several connections exist.
                       for(XDWORD c=0; c<connectionsmanager->Connections_GetAll()->GetSize(); c++)
                         {
                           DIOCOREPROTOCOL_CONNECTION* candidate = connectionsmanager->Connections_Get(c);
@@ -797,26 +914,10 @@ bool NETCONN::KeyValidSecuences(int key)
                       destinationpath.Slash_Add();
                       destinationpath += NETCONN_FILETRANSFER_DESTINATION;
 
-                      {
-                        XTIMER* waittimer = GEN_XFACTORY.CreateTimer();
-                        while(connection->HalfDuplex_HasPendingRequest())
-                          {
-                            if(!waittimer || (waittimer->GetMeasureSeconds() >= 5))
-                              {
-                                break;
-                              }
-
-                            GEN_XSLEEP.MilliSeconds(20);
-                          }
-                        GEN_XFACTORY.DeleteTimer(waittimer);
-                      }
-
-                      if(!connection->HalfDuplex_HasPendingRequest())
+                      if(!FileTransfer_StartAsync(connection, true, originpath.Get(), destinationpath.Get()))
                         {
-                          status = connection->File_Ask(originpath.Get(), destinationpath.Get(), 10);
+                          XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, NL("[NetConn] File_Ask busy or not started: %s -> %s"), originpath.Get(), destinationpath.Get());
                         }
-
-                      XTRACE_PRINTCOLOR((status?XTRACE_COLOR_BLUE:XTRACE_COLOR_RED), NL("[NetConn] File_Ask %s -> %s : %s"), originpath.Get(), destinationpath.Get(), status?TL(NETCONN_TRANSLATEID_NETCONN_OK):TL(NETCONN_TRANSLATEID_NETCONN_ERROR));
                     }
                   break;
 #else
@@ -957,6 +1058,121 @@ bool NETCONN::KeyValidSecuences(int key)
 
   return true;
 }
+
+
+#ifdef DIO_COREPROTOCOL_FILETRANSFER_ACTIVE
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN::FileTransfer_StartAsync(DIOCOREPROTOCOL_CONNECTION* connection, bool isask, XCHAR* origin, XCHAR* destination)
+* @brief      Queue File_Ask/File_Send on a worker so the console stays responsive.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN::FileTransfer_StartAsync(DIOCOREPROTOCOL_CONNECTION* connection, bool isask, XCHAR* origin, XCHAR* destination)
+{
+  bool status = false;
+
+  if(!connection || !origin || !destination || !filetransfer_xmutex || !filetransfer_xthread)
+    {
+      return false;
+    }
+
+  if(connection->Channel_IsLongOperation() || connection->Channel_IsBusyTraffic())
+    {
+      XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, NL("[NetConn] FileTransfer: bus busy"));
+      return false;
+    }
+
+  // SERIAL/HALF: wait until no outstanding request / TimeSync. TCP/duplex may overlap more.
+  if(connectionsmanager && connectionsmanager->GetProtocolCFG() &&
+     connectionsmanager->GetProtocolCFG()->Channel_IsHalf() &&
+     (connection->HalfDuplex_HasPendingRequest() || connection->TimeSync_IsDue()))
+    {
+      XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, NL("[NetConn] FileTransfer: HALF bus busy"));
+      return false;
+    }
+
+  filetransfer_xmutex->Lock();
+
+  if(!filetransfer_pending)
+    {
+      filetransfer_connection = connection;
+      filetransfer_isask      = isask;
+      filetransfer_origin.Set(origin);
+      filetransfer_destination.Set(destination);
+      filetransfer_pending    = true;
+      status                  = true;
+
+      XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, NL("[NetConn] FileTransfer queued (%s): %s -> %s"), isask ? NL("Ask") : NL("Send"), origin, destination);
+    }
+
+  filetransfer_xmutex->UnLock();
+
+  return status;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void NETCONN::ThreadFileTransfer(void* param)
+* @brief      Worker for async File_Ask/File_Send.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+void NETCONN::ThreadFileTransfer(void* param)
+{
+  NETCONN* netconnapp = (NETCONN*)param;
+  if(!netconnapp)
+    {
+      return;
+    }
+
+  DIOCOREPROTOCOL_CONNECTION* connection = NULL;
+  XPATH                       origin;
+  XPATH                       destination;
+  bool                        isask   = false;
+  bool                        havejob = false;
+
+  if(netconnapp->filetransfer_xmutex)
+    {
+      netconnapp->filetransfer_xmutex->Lock();
+
+      if(netconnapp->filetransfer_pending)
+        {
+          connection  = netconnapp->filetransfer_connection;
+          isask       = netconnapp->filetransfer_isask;
+          origin      = netconnapp->filetransfer_origin;
+          destination = netconnapp->filetransfer_destination;
+
+          netconnapp->filetransfer_pending    = false;
+          netconnapp->filetransfer_connection = NULL;
+          havejob = true;
+        }
+
+      netconnapp->filetransfer_xmutex->UnLock();
+    }
+
+  if(havejob && connection)
+    {
+      bool status = false;
+
+      if(isask)
+        {
+          status = connection->File_Ask(origin.Get(), destination.Get(), 0);
+          XTRACE_PRINTCOLOR((status ? XTRACE_COLOR_BLUE : XTRACE_COLOR_RED), NL("[NetConn] File_Ask %s -> %s : %s"), origin.Get(), destination.Get(), status ? TL(NETCONN_TRANSLATEID_NETCONN_OK) : TL(NETCONN_TRANSLATEID_NETCONN_ERROR));
+        }
+       else
+        {
+          status = connection->File_Send(origin.Get(), destination.Get(), 0);
+          XTRACE_PRINTCOLOR((status ? XTRACE_COLOR_BLUE : XTRACE_COLOR_RED), NL("[NetConn] File_Send %s -> %s : %s"), origin.Get(), destination.Get(), status ? TL(NETCONN_TRANSLATEID_NETCONN_OK) : TL(NETCONN_TRANSLATEID_NETCONN_ERROR));
+        }
+    }
+   else if(netconnapp->filetransfer_xthread)
+    {
+      netconnapp->filetransfer_xthread->Wait(50);
+    }
+}
+#endif /* DIO_COREPROTOCOL_FILETRANSFER_ACTIVE */
 
 
 /**-------------------------------------------------------------------------------------------------------------------
@@ -1124,6 +1340,15 @@ bool NETCONN::Show_ConnectionsStatus()
 
   Show_Line(string, string2);
 
+  {
+    XSTRING transportstatus;
+
+    connectionsmanager->DIOStream_GetStatusText(transportstatus);
+    string  = NL("Transport");
+    string2 = transportstatus;
+    Show_Line(string, string2);
+  }
+
       if(connectionsmanager)
     {
       bool showedheader = false;
@@ -1157,6 +1382,25 @@ bool NETCONN::Show_ConnectionsStatus()
           XSTRING                measurewithoutconnexion;
           XSTRING                statusstring;
           XSTRING                protocol_id;
+
+          // Prefer live sessions; skip stale Disconnected rows when any operational exists.
+          if(connection->Status_Get() == DIOCOREPROTOCOL_CONNECTION_STATUS_DISCONNECTED)
+            {
+              bool haslive = false;
+              for(XDWORD i=0; i<nconnections; i++)
+                {
+                  DIOCOREPROTOCOL_CONNECTION* other = connectionsmanager->Connections_Get(i);
+                  if(other && other->Status_IsOperational())
+                    {
+                      haslive = true;
+                      break;
+                    }
+                }
+              if(haslive)
+                {
+                  continue;
+                }
+            }
 
           if(connection->Status_IsOperational() ||
              (connection->Status_Get() == DIOCOREPROTOCOL_CONNECTION_STATUS_DISCONNECTED))
@@ -1328,12 +1572,25 @@ void NETCONN::HandleEvent(XEVENT* xevent)
 void NETCONN::Clean()
 {
   xtimerupdateconsole         = NULL;
+  xtimertransportrecover      = NULL;
   xmutexshowallstatus         = NULL;
 
   modeserver                  = false;
   protocoltype                = 0;
+  autofileask                 = false;
+  autofileask_done            = false;
+  autofilesend                = false;
+  autofilesend_done           = false;
  
-  connectionsmanager          = NULL; 
+  connectionsmanager          = NULL;
+
+  #ifdef DIO_COREPROTOCOL_FILETRANSFER_ACTIVE
+  filetransfer_xthread        = NULL;
+  filetransfer_xmutex         = NULL;
+  filetransfer_connection     = NULL;
+  filetransfer_isask          = false;
+  filetransfer_pending        = false;
+  #endif
 
   agentstate                  = NULL;
   teststate                   = NULL;

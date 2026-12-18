@@ -140,16 +140,19 @@ bool NETCONN_CFG::DoVariableMapping()
   AddRemark(NETCONN_CFG_SECTION_COREPROTOCOL, NL(" CoreProtocol connection, wire format, TLS and device auth"), 0, 2);
   AddRemark(NETCONN_CFG_SECTION_COREPROTOCOL, NL(" isserver / transporttype / transportconfig = role and socket or UART endpoint"), 0, 3);
   AddRemark(NETCONN_CFG_SECTION_COREPROTOCOL, NL(" serializationformat = json | binary | msgpack | xml"), 0, 4);
-  AddRemark(NETCONN_CFG_SECTION_COREPROTOCOL, NL(" usetls = yes wraps TCPIP with DIOSTREAMTLS; server uses SERVERMULTISOCKET"), 0, 5);
+  AddRemark(NETCONN_CFG_SECTION_COREPROTOCOL, NL(" ciphermode = none | tls | fastcipher (tls = TCPIP only)"), 0, 5);
   AddRemark(NETCONN_CFG_SECTION_COREPROTOCOL, NL(" authmode = none | mtls | challenge (mutually exclusive device authentication)"), 0, 6);
   AddRemark(NETCONN_CFG_SECTION_COREPROTOCOL, NL(" certificate / privatekey = server leaf PEM; clientcertificate / clientprivatekey = mTLS client leaf"), 0, 7);
   AddRemark(NETCONN_CFG_SECTION_COREPROTOCOL, NL(" trustedroot = CA PEM (client verifies server; server verifies client when authmode=mtls)"), 0, 8);
+  AddRemark(NETCONN_CFG_SECTION_COREPROTOCOL, NL(" timesyncenable / timesyncinterval = client/viewer UTC clock sync at connect + interval (not idle Heartbeat)"), 0, 9);
+  AddRemark(NETCONN_CFG_SECTION_COREPROTOCOL, NL(" channelmode = duplex (default, previous behaviour) | half (half-duplex medium: LBT, CRC, retries)"), 0, 10);
+  AddRemark(NETCONN_CFG_SECTION_COREPROTOCOL, NL(" half_* keys apply only when channelmode=half (timeouts, retries, max frame size)"), 0, 11);
 
   AddValue(XFILECFG_VALUETYPE_BOOLEAN, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_ISSERVER, &coreprotocol_isserver, NL("Is server active"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
   AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_TRANSPORTTYPE, &coreprotocol_transporttype, NL("Transport type"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
   AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_TRANSPORTCONFIG, &coreprotocol_transportconfig, NL("Transport config"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
   AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_SERIALIZATIONFORMAT, &coreprotocol_serializationformat, NL("Wire format: json, binary, msgpack or xml"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
-  AddValue(XFILECFG_VALUETYPE_BOOLEAN, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_USETLS, &coreprotocol_usetls, NL("Wrap TCPIP with DIOSTREAMTLS"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_CIPHERMODE, &coreprotocol_ciphermode, NL("Cipher mode: none, tls or fastcipher"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
   AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_AUTHMODE, &coreprotocol_authmode, NL("Device auth: none, mtls or challenge"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
   AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_CERTIFICATE, &coreprotocol_certificate, NL("Server certificate PEM path"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
   AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_PRIVATEKEY, &coreprotocol_privatekey, NL("Server private key PEM path"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
@@ -157,6 +160,13 @@ bool NETCONN_CFG::DoVariableMapping()
   AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_TRUSTEDROOT, &coreprotocol_trustedroot, NL("Trusted root/CA PEM path"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
   AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_CLIENTCERTIFICATE, &coreprotocol_clientcertificate, NL("mTLS client certificate PEM path"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
   AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_CLIENTPRIVATEKEY, &coreprotocol_clientprivatekey, NL("mTLS client private key PEM path"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_BOOLEAN, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_TIMESYNCENABLE, &coreprotocol_timesyncenable, NL("Client/viewer UTC clock sync at connect + interval"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_INT, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_TIMESYNCINTERVAL, &coreprotocol_timesyncinterval, NL("Seconds between client clock re-syncs"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_STRING, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_CHANNELMODE, &coreprotocol_channelmode, NL("Channel mode: duplex (default) or half"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_INT, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_HALF_TIMEOUTBUSFREE, &coreprotocol_half_timeoutbusfree, NL("HALF listen-before-talk timeout (seconds)"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_INT, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_HALF_TIMEOUTSENDDATA, &coreprotocol_half_timeoutsenddata, NL("HALF flush timeout (seconds)"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_INT, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_HALF_MAXRETRIES, &coreprotocol_half_maxretries, NL("HALF extra send retries after first attempt"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
+  AddValue(XFILECFG_VALUETYPE_INT, NETCONN_CFG_SECTION_COREPROTOCOL, NETCONN_CFG_COREPROTOCOL_HALF_MAXFRAMESIZE, &coreprotocol_half_maxframesize, NL("HALF max content bytes per frame before chunking"), APPFLOW_CFG_DEFAULT_REMARK_COLUMN);
   
   return true;
 }
@@ -188,7 +198,7 @@ bool NETCONN_CFG::DoDefault()
   coreprotocol_transporttype          = NL("TCPIP");
   coreprotocol_transportconfig        = NL("192.168.1.3:1234");
   coreprotocol_serializationformat    = NL("json");
-  coreprotocol_usetls                 = true;
+  coreprotocol_ciphermode             = NL("tls");
   coreprotocol_authmode               = NL("challenge");
   coreprotocol_certificate            = NL("certificates/server.crt");
   coreprotocol_privatekey             = NL("certificates/server.key");
@@ -196,6 +206,13 @@ bool NETCONN_CFG::DoDefault()
   coreprotocol_trustedroot            = NL("certificates/ca.crt");
   coreprotocol_clientcertificate      = NL("certificates/client.crt");
   coreprotocol_clientprivatekey       = NL("certificates/client.key");
+  coreprotocol_timesyncenable         = true;
+  coreprotocol_timesyncinterval       = 3600;
+  coreprotocol_channelmode            = NL("duplex");
+  coreprotocol_half_timeoutbusfree    = 30;
+  coreprotocol_half_timeoutsenddata   = 180;
+  coreprotocol_half_maxretries        = 3;
+  coreprotocol_half_maxframesize      = 200;
 
   //------------------------------------------------------------------------------
 
@@ -265,16 +282,16 @@ XSTRING* NETCONN_CFG::CoreProtocol_GetSerializationFormat()
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
-* @fn         bool NETCONN_CFG::CoreProtocol_IsTLS()
-* @brief      Core protocol is TLS.
+* @fn         XSTRING* NETCONN_CFG::CoreProtocol_GetCipherMode()
+* @brief      Core protocol get cipher mode.
 * @ingroup    EXAMPLES
 *
-* @return     bool : true when TCPIP should be wrapped with DIOSTREAMTLS.
+* @return     XSTRING* : none, tls or fastcipher.
 *
 *---------------------------------------------------------------------------------------------------------------------*/
-bool NETCONN_CFG::CoreProtocol_IsTLS()
+XSTRING* NETCONN_CFG::CoreProtocol_GetCipherMode()
 {
-  return coreprotocol_usetls;
+  return &coreprotocol_ciphermode;
 }
 
 
@@ -385,6 +402,111 @@ XSTRING* NETCONN_CFG::CoreProtocol_GetClientPrivateKey()
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
+* @fn         bool NETCONN_CFG::CoreProtocol_GetTimeSyncEnable()
+* @brief      Core protocol get time sync enable.
+* @ingroup    EXAMPLES
+*
+* @return     bool : true when client UTC clock sync from Heartbeat is enabled.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_CFG::CoreProtocol_GetTimeSyncEnable()
+{
+  return coreprotocol_timesyncenable;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         int NETCONN_CFG::CoreProtocol_GetTimeSyncInterval()
+* @brief      Core protocol get time sync interval.
+* @ingroup    EXAMPLES
+*
+* @return     int : Seconds between client clock re-syncs.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+int NETCONN_CFG::CoreProtocol_GetTimeSyncInterval()
+{
+  return coreprotocol_timesyncinterval;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         XSTRING* NETCONN_CFG::CoreProtocol_GetChannelMode()
+* @brief      Core protocol get channel mode.
+* @ingroup    EXAMPLES
+*
+* @return     XSTRING* : duplex (default) or half.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+XSTRING* NETCONN_CFG::CoreProtocol_GetChannelMode()
+{
+  return &coreprotocol_channelmode;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         int NETCONN_CFG::CoreProtocol_GetHalfTimeOutBusFree()
+* @brief      Core protocol get half time out bus free.
+* @ingroup    EXAMPLES
+*
+* @return     int : HALF listen-before-talk timeout in seconds.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+int NETCONN_CFG::CoreProtocol_GetHalfTimeOutBusFree()
+{
+  return coreprotocol_half_timeoutbusfree;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         int NETCONN_CFG::CoreProtocol_GetHalfTimeOutSendData()
+* @brief      Core protocol get half time out send data.
+* @ingroup    EXAMPLES
+*
+* @return     int : HALF flush timeout in seconds.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+int NETCONN_CFG::CoreProtocol_GetHalfTimeOutSendData()
+{
+  return coreprotocol_half_timeoutsenddata;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         int NETCONN_CFG::CoreProtocol_GetHalfMaxRetries()
+* @brief      Core protocol get half max retries.
+* @ingroup    EXAMPLES
+*
+* @return     int : HALF extra send retries after the first attempt.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+int NETCONN_CFG::CoreProtocol_GetHalfMaxRetries()
+{
+  return coreprotocol_half_maxretries;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         int NETCONN_CFG::CoreProtocol_GetHalfMaxFrameSize()
+* @brief      Core protocol get half max frame size.
+* @ingroup    EXAMPLES
+*
+* @return     int : HALF max content bytes per frame before chunking.
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+int NETCONN_CFG::CoreProtocol_GetHalfMaxFrameSize()
+{
+  return coreprotocol_half_maxframesize;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
 * @fn         NETCONN_CFG::NETCONN_CFG(XCHAR* namefile)
 * @brief      Constructor.
 * @ingroup    EXAMPLES
@@ -437,7 +559,7 @@ void NETCONN_CFG::Clean()
   coreprotocol_transporttype          = NL("");
   coreprotocol_transportconfig        = NL("");
   coreprotocol_serializationformat    = NL("json");
-  coreprotocol_usetls                 = false;
+  coreprotocol_ciphermode             = NL("none");
   coreprotocol_authmode               = NL("none");
   coreprotocol_certificate            = NL("");
   coreprotocol_privatekey             = NL("");
@@ -445,4 +567,11 @@ void NETCONN_CFG::Clean()
   coreprotocol_trustedroot            = NL("");
   coreprotocol_clientcertificate      = NL("");
   coreprotocol_clientprivatekey       = NL("");
+  coreprotocol_timesyncenable         = true;
+  coreprotocol_timesyncinterval       = 3600;
+  coreprotocol_channelmode            = NL("duplex");
+  coreprotocol_half_timeoutbusfree    = 30;
+  coreprotocol_half_timeoutsenddata   = 180;
+  coreprotocol_half_maxretries        = 3;
+  coreprotocol_half_maxframesize      = 200;
 }

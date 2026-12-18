@@ -1,0 +1,218 @@
+Net Conn Client1     0.1.0       
+Net Conn Client1     0.1.0      Net Conn Client1 0.1.0 (Beta) [Debug]
+Net Conn Client1     0.1.0      Camino raiz de application: E:/Projects/GEN_FrameWork/Examples/Console/NetConn/assets/
+Net Conn Client1     0.1.0       
+Net Conn Client1     0.1.0      #[CHANGE_STATUS]# :,Version APP,S,Net Conn Client1 0.1.0 (Beta) [Debug]
+Net Conn Client1     0.1.0      #[CHANGE_STATUS]# :,Version S.O.,S,Microsoft Windows 11 Pro Build(26300)  64 bits
+Net Conn Client1     0.1.0      [Log] INFO    Ini        ------------------------------------------------------------------------------------------------------------- 
+Net Conn Client1     0.1.0      [Log] INFO    Ini        Version S.O.: Microsoft Windows 11 Pro Build(26300)  64 bits 
+Net Conn Client1     0.1.0      [Log] INFO    Ini        Memoria total 33362924 Kb, libre 16805888 Kb (50%). 
+Net Conn Client1     0.1.0      [Log] INFO    Ini        Activando sistema de LOG                   ... : Correcto. 
+Net Conn Client1     0.1.0      [Log] INFO    Ini        Activando estado aplicacion                ... : Correcto. 
+Net Conn Client1     0.1.0      [Log] INFO    Ini        Activando estado Internet                  ... : Correcto. 
+Net Conn Client2     0.1.0       
+Net Conn Client2     0.1.0      Net Conn Client2 0.1.0 (Beta) [Debug]
+Net Conn Client2     0.1.0      Camino raiz de application: E:/Projects/GEN_FrameWork/Examples/Console/NetConn/assets/
+Net Conn Client2     0.1.0       
+Net Conn Client2     0.1.0      #[CHANGE_STATUS]# :,Version APP,S,Net Conn Client2 0.1.0 (Beta) [Debug]
+Net Conn Client2     0.1.0      #[CHANGE_STATUS]# :,Version S.O.,S,Microsoft Windows 11 Pro Build(26300)  64 bits
+Net Conn Client2     0.1.0      [Log] INFO    Ini        ------------------------------------------------------------------------------------------------------------- 
+Net Conn Client2     0.1.0      [Log] INFO    Ini        Version S.O.: Microsoft Windows 11 Pro Build(26300)  64 bits 
+Net Conn Client2     0.1.0      [Log] INFO    Ini        Memoria total 33362924 Kb, libre 16790444 Kb (50%). 
+Net Conn Client2     0.1.0      [Log] INFO    Ini        Activando sistema de LOG                   ... : Correcto. 
+Net Conn Client2     0.1.0      [Log] INFO    Ini        Activando estado aplicacion                ... : Correcto. 
+Net Conn Client2     0.1.0      [Log] INFO    Ini        Activando estado Internet                  ... : Correcto. 
+Net Conn Viewer      0.1.0       
+Net Conn Viewer      0.1.0      Net Conn Viewer 0.1.0 (Beta) [Debug]
+Net Conn Viewer      0.1.0      Camino raiz de application: E:/Projects/GEN_FrameWork/Examples/Console/NetConn/assets/
+Net Conn Viewer      0.1.0       
+Net Conn Viewer      0.1.0      #[CHANGE_STATUS]# :,Version APP,S,Net Conn Viewer 0.1.0 (Beta) [Debug]
+Net Conn Viewer      0.1.0      #[CHANGE_STATUS]# :,Version S.O.,S,Microsoft Windows 11 Pro Build(26300)  64 bits
+Net Conn Viewer      0.1.0      [Log] INFO    Ini        ------------------------------------------------------------------------------------------------------------- 
+Net Conn Viewer      0.1.0      [Log] INFO    Ini        Version S.O.: Microsoft Windows 11 Pro Build(26300)  64 bits 
+Net Conn Viewer      0.1.0      [Log] INFO    Ini        Memoria total 33362924 Kb, libre 16781540 Kb (50%). 
+Net Conn Viewer      0.1.0      [Log] INFO    Ini        Activando sistema de LOG                   ... : Correcto. 
+Net Conn Viewer      0.1.0      [Log] INFO    Ini        Activando estado aplicacion                ... : Correcto. 
+Net Conn Viewer      0.1.0      [Log] INFO    Ini        Activando estado Internet                  ... : Correcto. 
+Net Conn Client1     0.1.0      [NetConn] DIOStream not ready _ NetConn retries until exit (ESC)
+Net Conn Client1     0.1.0      [NetConn] DIOStream recover attempt 1 status=0 (no link / no peer)
+Net Conn Client2     0.1.0      [NetConn] DIOStream not ready _ NetConn retries until exit (ESC)
+Net Conn Client2     0.1.0      [NetConn] DIOStream recover attempt 1 status=0 (no link / no peer)
+Net Conn Viewer      0.1.0      [NetConn] DIOStream not ready _ NetConn retries until exit (ESC)
+Net Conn Viewer      0.1.0      [NetConn] DIOStream recover attempt 1 status=0 (no link / no peer)
+Net Conn Server      0.1.0       
+Net Conn Server      0.1.0      Net Conn Server 0.1.0 (Beta) [Debug]
+Net Conn Server      0.1.0      Camino raiz de application: E:/Projects/GEN_FrameWork/Examples/Console/NetConn/assets/
+Net Conn Server      0.1.0       
+Net Conn Server      0.1.0      #[CHANGE_STATUS]# :,Version APP,S,Net Conn Server 0.1.0 (Beta) [Debug]
+Net Conn Server      0.1.0      #[CHANGE_STATUS]# :,Version S.O.,S,Microsoft Windows 11 Pro Build(26300)  64 bits
+Net Conn Server      0.1.0      [Log] INFO    Ini        ------------------------------------------------------------------------------------------------------------- 
+Net Conn Server      0.1.0      [Log] INFO    Ini        Version S.O.: Microsoft Windows 11 Pro Build(26300)  64 bits 
+Net Conn Server      0.1.0      [Log] INFO    Ini        Memoria total 33362924 Kb, libre 16744356 Kb (50%). 
+Net Conn Server      0.1.0      [Log] INFO    Ini        Activando sistema de LOG                   ... : Correcto. 
+Net Conn Server      0.1.0      [Log] INFO    Ini        Activando estado aplicacion                ... : Correcto. 
+Net Conn Server      0.1.0      [Log] INFO    Ini        Activando estado Internet                  ... : Correcto. 
+Net Conn Client1     0.1.0      [NetConn] DIOStream recover attempt 5 status=0 (no link / no peer)
+Net Conn Viewer      0.1.0      [Net Conn] Crear conexi_n
+Net Conn Viewer      0.1.0      [Net Conn] Cambiar estado de conexi_n: None --\u003e Connected
+Net Conn Client1     0.1.0      [Net Conn] Crear conexi_n
+Net Conn Client1     0.1.0      [Net Conn] Cambiar estado de conexi_n: None --\u003e Connected
+Net Conn Client2     0.1.0      [NetConn] DIOStream recover attempt 5 status=0 (no link / no peer)
+Net Conn Client2     0.1.0      [Net Conn] Crear conexi_n
+Net Conn Client2     0.1.0      [Net Conn] Cambiar estado de conexi_n: None --\u003e Connected
+Net Conn Server      0.1.0      [Net Conn] Crear conexi_n
+Net Conn Server      0.1.0      [Net Conn] Crear conexi_n
+Net Conn Server      0.1.0      [Net Conn] Cambiar estado de conexi_n: None --\u003e Connected
+Net Conn Server      0.1.0      [Net Conn] Cambiar estado de conexi_n: None --\u003e Connected
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  252 bytes] : B7508918-99DA-E90B-3558-7CA2D96CF375 002 [challenge] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Read message  [  252 bytes] : B7508918-99DA-E90B-3558-7CA2D96CF375 002 [challenge] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  252 bytes] : A823DFC3-8372-1B30-68A8-9FC372449B92 002 [challenge] 
+Net Conn Client1     0.1.0      [CoreProtocol] Read message  [  252 bytes] : A823DFC3-8372-1B30-68A8-9FC372449B92 002 [challenge] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Write message [  257 bytes] : B7508918-99DA-E90B-3558-7CA2D96CF375 002 [response] 
+Net Conn Viewer      0.1.0      [Net Conn] Cambiar estado de conexi_n: Connected --\u003e Authenticated
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  257 bytes] : B7508918-99DA-E90B-3558-7CA2D96CF375 002 [response] 
+Net Conn Server      0.1.0      [Net Conn] Cambiar estado de conexi_n: Connected --\u003e Authenticated
+Net Conn Client1     0.1.0      [CoreProtocol] Write message [  252 bytes] : A823DFC3-8372-1B30-68A8-9FC372449B92 002 [response] 
+Net Conn Client1     0.1.0      [Net Conn] Cambiar estado de conexi_n: Connected --\u003e Authenticated
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  252 bytes] : A823DFC3-8372-1B30-68A8-9FC372449B92 002 [response] 
+Net Conn Server      0.1.0      [Net Conn] Cambiar estado de conexi_n: Connected --\u003e Authenticated
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  433 bytes] : 0BDCC224-4A02-AB17-D58B-2F059ED25391 003 [registerdata send] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Write message [  433 bytes] : 0BDCC224-4A02-AB17-D58B-2F059ED25391 003 [registerdata send] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  456 bytes] : 0BDCC224-4A02-AB17-D58B-2F059ED25391 003 [registerdata response] 
+Net Conn Server      0.1.0      [Net Conn] Cambiar estado de conexi_n: Authenticated --\u003e Registered
+Net Conn Viewer      0.1.0      [CoreProtocol] Read message  [  456 bytes] : 0BDCC224-4A02-AB17-D58B-2F059ED25391 003 [registerdata response] 
+Net Conn Server      0.1.0      [Net Conn] Cambiar estado de conexi_n: Registered --\u003e Ready
+Net Conn Viewer      0.1.0      [Net Conn] Cambiar estado de conexi_n: Authenticated --\u003e Registered
+Net Conn Viewer      0.1.0      [Net Conn] Cambiar estado de conexi_n: Registered --\u003e Ready
+Net Conn Server      0.1.0      [Net Conn] Cambiar estado de conexi_n: Ready --\u003e Active
+Net Conn Client1     0.1.0      [CoreProtocol] Write message [  428 bytes] : A020DD7D-8BD3-A29C-56CB-6EEEC975390F 003 [registerdata send] 
+Net Conn Viewer      0.1.0      [CoreProtocol] TimeSync due: initial at connection start (interval=3600 s)
+Net Conn Viewer      0.1.0      [Net Conn] Cambiar estado de conexi_n: Ready --\u003e Active
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  428 bytes] : A020DD7D-8BD3-A29C-56CB-6EEEC975390F 003 [registerdata send] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Write message [  224 bytes] : 55ADA2A0-F413-67D8-BC36-F73B4F2A3BC6 006 [hearbeat] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  224 bytes] : 55ADA2A0-F413-67D8-BC36-F73B4F2A3BC6 006 [hearbeat] 
+Net Conn Client1     0.1.0      [CoreProtocol] Read message  [  451 bytes] : A020DD7D-8BD3-A29C-56CB-6EEEC975390F 003 [registerdata response] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  451 bytes] : A020DD7D-8BD3-A29C-56CB-6EEEC975390F 003 [registerdata response] 
+Net Conn Server      0.1.0      [Net Conn] Cambiar estado de conexi_n: Authenticated --\u003e Registered
+Net Conn Server      0.1.0      [Net Conn] Cambiar estado de conexi_n: Registered --\u003e Ready
+Net Conn Client1     0.1.0      [CoreProtocol] TimeSync due: initial at connection start (interval=3600 s)
+Net Conn Client1     0.1.0      [Net Conn] Cambiar estado de conexi_n: Ready --\u003e Active
+Net Conn Viewer      0.1.0      [CoreProtocol] Read message  [  224 bytes] : 55ADA2A0-F413-67D8-BC36-F73B4F2A3BC6 006 [hearbeat] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  224 bytes] : 55ADA2A0-F413-67D8-BC36-F73B4F2A3BC6 006 [hearbeat] 
+Net Conn Server      0.1.0      [Net Conn] Cambiar estado de conexi_n: Ready --\u003e Active
+Net Conn Viewer      0.1.0      [CoreProtocol] TimeSync apply: server_utc=2026-12-18T15:15:17.208Z RTT=85 ms (RTT/2=42 ms) -> utc=2026-12-18T15:15:17.250Z
+Net Conn Viewer      0.1.0      [CoreProtocol] TimeSync Write(UTC) failed (need clock privilege / elevation?)
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  219 bytes] : 9AC4C14E-A8C2-2968-AF57-BAE475F06086 006 [hearbeat] 
+Net Conn Client1     0.1.0      [CoreProtocol] Write message [  219 bytes] : 9AC4C14E-A8C2-2968-AF57-BAE475F06086 006 [hearbeat] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  219 bytes] : 9AC4C14E-A8C2-2968-AF57-BAE475F06086 006 [hearbeat] 
+Net Conn Client1     0.1.0      [CoreProtocol] Read message  [  219 bytes] : 9AC4C14E-A8C2-2968-AF57-BAE475F06086 006 [hearbeat] 
+Net Conn Client1     0.1.0      [CoreProtocol] TimeSync apply: server_utc=2026-12-18T15:15:17.284Z RTT=101 ms (RTT/2=50 ms) -> utc=2026-12-18T15:15:17.334Z
+Net Conn Client1     0.1.0      [CoreProtocol] TimeSync Write(UTC) failed (need clock privilege / elevation?)
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  274 bytes] : 6B85B76B-0DAB-B665-2D43-F3FF55A17851 007 [teststate] 
+Net Conn Client1     0.1.0      [CoreProtocol] Write message [  269 bytes] : 326CCB20-E978-4286-FA42-BD43D76A49DD 007 [teststate] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  245 bytes] : 6B85B76B-0DAB-B665-2D43-F3FF55A17851 007 [teststate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Read message  [  245 bytes] : 6B85B76B-0DAB-B665-2D43-F3FF55A17851 007 [teststate] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  240 bytes] : 326CCB20-E978-4286-FA42-BD43D76A49DD 007 [teststate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Write message [  283 bytes] : 17D59CFD-1BCD-FF1D-0762-4A1C8BA7601E 007 [agentstate] 
+Net Conn Client1     0.1.0      [CoreProtocol] Read message  [  240 bytes] : 326CCB20-E978-4286-FA42-BD43D76A49DD 007 [teststate] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  283 bytes] : 17D59CFD-1BCD-FF1D-0762-4A1C8BA7601E 007 [agentstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  258 bytes] : 5E288DBD-602F-42BF-8232-DD0AFF727BA0 007 [teststate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Read message  [  258 bytes] : 5E288DBD-602F-42BF-8232-DD0AFF727BA0 007 [teststate] 
+Net Conn Client1     0.1.0      [CoreProtocol] Write message [  284 bytes] : 53EBD80F-F5D4-633B-1A8F-4094966E2C36 007 [groupsubgroupstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  246 bytes] : 17D59CFD-1BCD-FF1D-0762-4A1C8BA7601E 007 [agentstate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Read message  [  246 bytes] : 17D59CFD-1BCD-FF1D-0762-4A1C8BA7601E 007 [agentstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  245 bytes] : 5E288DBD-602F-42BF-8232-DD0AFF727BA0 007 [teststate] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  284 bytes] : 53EBD80F-F5D4-633B-1A8F-4094966E2C36 007 [groupsubgroupstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  269 bytes] : C8806731-35A8-D37D-7F38-34323B3DC5F9 007 [agentstate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Read message  [  269 bytes] : C8806731-35A8-D37D-7F38-34323B3DC5F9 007 [agentstate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Write message [  270 bytes] : 6F9BB692-6E01-E71B-2848-E76A5E54D778 007 [sensorstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  249 bytes] : 53EBD80F-F5D4-633B-1A8F-4094966E2C36 007 [groupsubgroupstate] 
+Net Conn Client1     0.1.0      [CoreProtocol] Read message  [  249 bytes] : 53EBD80F-F5D4-633B-1A8F-4094966E2C36 007 [groupsubgroupstate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Write message [  246 bytes] : C8806731-35A8-D37D-7F38-34323B3DC5F9 007 [agentstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  270 bytes] : 6F9BB692-6E01-E71B-2848-E76A5E54D778 007 [sensorstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  274 bytes] : 666D536B-8AFF-A276-C46C-3A0BCF9A75E4 007 [teststate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Read message  [  274 bytes] : 666D536B-8AFF-A276-C46C-3A0BCF9A75E4 007 [teststate] 
+Net Conn Client1     0.1.0      [CoreProtocol] Write message [  278 bytes] : 38CD7F75-6D9C-02D2-9391-ECA437E166A0 007 [agentstate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Write message [  245 bytes] : 666D536B-8AFF-A276-C46C-3A0BCF9A75E4 007 [teststate] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  247 bytes] : 6F9BB692-6E01-E71B-2848-E76A5E54D778 007 [sensorstate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Read message  [  247 bytes] : 6F9BB692-6E01-E71B-2848-E76A5E54D778 007 [sensorstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  246 bytes] : C8806731-35A8-D37D-7F38-34323B3DC5F9 007 [agentstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  278 bytes] : 38CD7F75-6D9C-02D2-9391-ECA437E166A0 007 [agentstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  241 bytes] : 38CD7F75-6D9C-02D2-9391-ECA437E166A0 007 [agentstate] 
+Net Conn Client1     0.1.0      [CoreProtocol] Read message  [  241 bytes] : 38CD7F75-6D9C-02D2-9391-ECA437E166A0 007 [agentstate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Write message [  279 bytes] : F83F327F-1B09-2641-C447-FD9AEACA4769 007 [devicestate] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  245 bytes] : 666D536B-8AFF-A276-C46C-3A0BCF9A75E4 007 [teststate] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  279 bytes] : F83F327F-1B09-2641-C447-FD9AEACA4769 007 [devicestate] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  247 bytes] : F83F327F-1B09-2641-C447-FD9AEACA4769 007 [devicestate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Read message  [  247 bytes] : F83F327F-1B09-2641-C447-FD9AEACA4769 007 [devicestate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Write message [  274 bytes] : 858E4E50-92F7-8471-CB29-51299862C0AB 007 [teststate] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  274 bytes] : 858E4E50-92F7-8471-CB29-51299862C0AB 007 [teststate] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  245 bytes] : 858E4E50-92F7-8471-CB29-51299862C0AB 007 [teststate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Read message  [  245 bytes] : 858E4E50-92F7-8471-CB29-51299862C0AB 007 [teststate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Write message [  269 bytes] : 46A7F734-8314-58FD-6F90-937EF9A8E2D8 007 [agentstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  269 bytes] : 46A7F734-8314-58FD-6F90-937EF9A8E2D8 007 [agentstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  246 bytes] : 46A7F734-8314-58FD-6F90-937EF9A8E2D8 007 [agentstate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Read message  [  246 bytes] : 46A7F734-8314-58FD-6F90-937EF9A8E2D8 007 [agentstate] 
+Net Conn Server      0.1.0      [Net Conn] Crear conexi_n
+Net Conn Server      0.1.0      [Net Conn] Cambiar estado de conexi_n: None --\u003e Connected
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  283 bytes] : 245C0405-E37C-7FBE-74D8-FFDBA9086D1B 007 [agentstate] 
+Net Conn Client2     0.1.0      [CoreProtocol] Read message  [  252 bytes] : 5928B4DB-566E-750B-B9D9-AAA659405C6E 002 [challenge] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Read message  [  283 bytes] : 245C0405-E37C-7FBE-74D8-FFDBA9086D1B 007 [agentstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  252 bytes] : 5928B4DB-566E-750B-B9D9-AAA659405C6E 002 [challenge] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Write message [  246 bytes] : 245C0405-E37C-7FBE-74D8-FFDBA9086D1B 007 [agentstate] 
+Net Conn Client2     0.1.0      [CoreProtocol] Write message [  252 bytes] : 5928B4DB-566E-750B-B9D9-AAA659405C6E 002 [response] 
+Net Conn Client2     0.1.0      [Net Conn] Cambiar estado de conexi_n: Connected --\u003e Authenticated
+Net Conn Viewer      0.1.0      [CoreProtocol] Write message [  283 bytes] : 79D786E3-6B56-87AB-7509-6090372E9CA1 007 [agentstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  246 bytes] : 245C0405-E37C-7FBE-74D8-FFDBA9086D1B 007 [agentstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  283 bytes] : 79D786E3-6B56-87AB-7509-6090372E9CA1 007 [agentstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  252 bytes] : 5928B4DB-566E-750B-B9D9-AAA659405C6E 002 [response] 
+Net Conn Server      0.1.0      [Net Conn] Cambiar estado de conexi_n: Connected --\u003e Authenticated
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  246 bytes] : 79D786E3-6B56-87AB-7509-6090372E9CA1 007 [agentstate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Read message  [  246 bytes] : 79D786E3-6B56-87AB-7509-6090372E9CA1 007 [agentstate] 
+Net Conn Client2     0.1.0      [CoreProtocol] Write message [  428 bytes] : E89BBF61-DFF7-BB11-2A0C-57B07C4549C0 003 [registerdata send] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  428 bytes] : E89BBF61-DFF7-BB11-2A0C-57B07C4549C0 003 [registerdata send] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  448 bytes] : E89BBF61-DFF7-BB11-2A0C-57B07C4549C0 003 [registerdata response] 
+Net Conn Server      0.1.0      [Net Conn] Cambiar estado de conexi_n: Authenticated --\u003e Registered
+Net Conn Client2     0.1.0      [CoreProtocol] Read message  [  448 bytes] : E89BBF61-DFF7-BB11-2A0C-57B07C4549C0 003 [registerdata response] 
+Net Conn Server      0.1.0      [Net Conn] Cambiar estado de conexi_n: Registered --\u003e Ready
+Net Conn Client2     0.1.0      [Net Conn] Cambiar estado de conexi_n: Registered --\u003e Ready
+Net Conn Server      0.1.0      [Net Conn] Cambiar estado de conexi_n: Ready --\u003e Active
+Net Conn Client2     0.1.0      [CoreProtocol] TimeSync due: initial at connection start (interval=3600 s)
+Net Conn Client2     0.1.0      [Net Conn] Cambiar estado de conexi_n: Ready --\u003e Active
+Net Conn Client2     0.1.0      [CoreProtocol] Write message [  219 bytes] : 0B44D718-93A0-5875-2018-0C74A0CB2340 006 [hearbeat] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  219 bytes] : 0B44D718-93A0-5875-2018-0C74A0CB2340 006 [hearbeat] 
+Net Conn Client2     0.1.0      [CoreProtocol] Read message  [  219 bytes] : 0B44D718-93A0-5875-2018-0C74A0CB2340 006 [hearbeat] 
+Net Conn Client2     0.1.0      [CoreProtocol] TimeSync apply: server_utc=2026-12-18T15:15:19.920Z RTT=420 ms (RTT/2=210 ms) -> utc=2026-12-18T15:15:20.130Z
+Net Conn Client2     0.1.0      [CoreProtocol] TimeSync Write(UTC) failed (need clock privilege / elevation?)
+Net Conn Client2     0.1.0      [CoreProtocol] Write message [  265 bytes] : 2991B705-B77F-87F7-6FA7-2F388A25DE34 007 [sensorstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  265 bytes] : 2991B705-B77F-87F7-6FA7-2F388A25DE34 007 [sensorstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  242 bytes] : 2991B705-B77F-87F7-6FA7-2F388A25DE34 007 [sensorstate] 
+Net Conn Client2     0.1.0      [CoreProtocol] Read message  [  242 bytes] : 2991B705-B77F-87F7-6FA7-2F388A25DE34 007 [sensorstate] 
+Net Conn Client2     0.1.0      [CoreProtocol] Write message [  274 bytes] : 6A34ABA3-5296-63A4-412A-857564944DB3 007 [devicestate] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  274 bytes] : BBA15E0C-EFA2-E40D-2236-5CDC480BD550 007 [teststate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Read message  [  274 bytes] : BBA15E0C-EFA2-E40D-2236-5CDC480BD550 007 [teststate] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  274 bytes] : 6A34ABA3-5296-63A4-412A-857564944DB3 007 [devicestate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Write message [  245 bytes] : BBA15E0C-EFA2-E40D-2236-5CDC480BD550 007 [teststate] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  283 bytes] : 428B653D-3A68-6AE9-CAD9-0E3DC08E6E33 007 [agentstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  242 bytes] : 6A34ABA3-5296-63A4-412A-857564944DB3 007 [devicestate] 
+Net Conn Client2     0.1.0      [CoreProtocol] Read message  [  242 bytes] : 6A34ABA3-5296-63A4-412A-857564944DB3 007 [devicestate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Read message  [  283 bytes] : 428B653D-3A68-6AE9-CAD9-0E3DC08E6E33 007 [agentstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  245 bytes] : BBA15E0C-EFA2-E40D-2236-5CDC480BD550 007 [teststate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Write message [  246 bytes] : 428B653D-3A68-6AE9-CAD9-0E3DC08E6E33 007 [agentstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  246 bytes] : 428B653D-3A68-6AE9-CAD9-0E3DC08E6E33 007 [agentstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  270 bytes] : 2706C715-171F-0785-0DF1-28547A106BB1 007 [sensorstate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Read message  [  270 bytes] : 2706C715-171F-0785-0DF1-28547A106BB1 007 [sensorstate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Write message [  247 bytes] : 2706C715-171F-0785-0DF1-28547A106BB1 007 [sensorstate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Write message [  270 bytes] : 910515DC-3F5F-A6A2-8F2C-954FE2A5AC61 007 [sensorstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  247 bytes] : 2706C715-171F-0785-0DF1-28547A106BB1 007 [sensorstate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Read message  [  279 bytes] : 26DBE5EE-95B4-88B8-5272-FF45D2562C8C 007 [devicestate] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  279 bytes] : 26DBE5EE-95B4-88B8-5272-FF45D2562C8C 007 [devicestate] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  270 bytes] : 910515DC-3F5F-A6A2-8F2C-954FE2A5AC61 007 [sensorstate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Write message [  247 bytes] : 26DBE5EE-95B4-88B8-5272-FF45D2562C8C 007 [devicestate] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  247 bytes] : 910515DC-3F5F-A6A2-8F2C-954FE2A5AC61 007 [sensorstate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Read message  [  247 bytes] : 910515DC-3F5F-A6A2-8F2C-954FE2A5AC61 007 [sensorstate] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  247 bytes] : 26DBE5EE-95B4-88B8-5272-FF45D2562C8C 007 [devicestate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Write message [  279 bytes] : FDB8EAF2-9967-144C-D8DC-E6EBA27D2464 007 [devicestate] 
+Net Conn Server      0.1.0      [CoreProtocol] Read message  [  279 bytes] : FDB8EAF2-9967-144C-D8DC-E6EBA27D2464 007 [devicestate] 
+Net Conn Viewer      0.1.0      [CoreProtocol] Read message  [  247 bytes] : FDB8EAF2-9967-144C-D8DC-E6EBA27D2464 007 [devicestate] 
+Net Conn Server      0.1.0      [CoreProtocol] Write message [  247 bytes] : FDB8EAF2-9967-144C-D8DC-E6EBA27D2464 007 [devicestate] 

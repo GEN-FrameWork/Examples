@@ -137,6 +137,11 @@ class NETCONN_COREPROTOCOL_CONNECTIONSMANAGER :  public DIOCOREPROTOCOL_CONNECTI
     bool                                  LockSessionStates                             ();
     bool                                  UnLockSessionStates                           ();
 
+    /** NetConn retries over configured DIOSTREAM(s) — UART/TCPIP setup stays in Ini; recover uses DIOSTREAM API only. */
+    bool                                  DIOStream_IsReady                             ();
+    bool                                  DIOStream_TryRecover                          ();
+    bool                                  DIOStream_GetStatusText                       (XSTRING& text);
+
     DIOCOREPROTOCOL*                      CreateProtocol                                (DIOCOREPROTOCOL_CONNECTION* connection, DIOSTREAM* diostream);
 
     virtual bool                          GenerateAuthenticationResponse                (XBUFFER& autentication_challange, XBUFFER& autentication_response);
@@ -185,6 +190,8 @@ class NETCONN_COREPROTOCOL_CONNECTIONSMANAGER :  public DIOCOREPROTOCOL_CONNECTI
 
     XMUTEX*                                                             sessionstates_xmutex;
     bool                                                                suppress_viewer_sync;
+    XDWORD                                                              diostream_recover_attempts;
+    XDWORD                                                              diostream_last_log_attempt;
 
     XVECTOR<NETCONN_COREPROTOCOL_VIEWERRELAYQUEUEITEM*>                 viewerrelayqueue;
     XMAP<DIOCOREPROTOCOL_CONNECTION*, NETCONN_COREPROTOCOL_CONNECTIONPROTOCOLS*> connectionprotocols;

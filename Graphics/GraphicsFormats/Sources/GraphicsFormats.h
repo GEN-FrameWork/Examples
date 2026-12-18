@@ -3,7 +3,7 @@
 * @file       GraphicsFormats.h
 * 
 * @class      GRAPHICSFORMATS
-* @brief      Graphics Formats Example class (SVG, PNG sequence, JPG, MP4)
+* @brief      Graphics Formats Example class (SVG, DXF, PNG sequence, JPG, MP4)
 * @ingroup    EXAMPLES
 * 
 * @copyright  EndoraSoft. All rights reserved.
@@ -109,38 +109,48 @@ enum GRAPHICSFORMATS_BUTTONS
 
 #define APPLICATION_YEAROFCREATION                      2018
 
-// 1320x840 compact showcase geometry (matches assets/ui_layouts/example/example.xml)
-#define GRAPHICSFORMATS_SCREEN_WIDTH                    1320
+// 1440x840 showcase geometry (matches assets/ui_layouts/example/example.xml)
+#define GRAPHICSFORMATS_SCREEN_WIDTH                    1440
 #define GRAPHICSFORMATS_SCREEN_HEIGHT                   840
 
-// Top-left card: JPG raster stage (x=32..588, y=102..470, 556x368)
+// Top-left card: JPG raster stage (x=32..636, y=102..470, 604x368)
 #define GRAPHICSFORMATS_JPG_STAGE_X                     32.0
 #define GRAPHICSFORMATS_JPG_STAGE_Y                     102.0
-#define GRAPHICSFORMATS_JPG_STAGE_W                     556.0
+#define GRAPHICSFORMATS_JPG_STAGE_W                     604.0
 #define GRAPHICSFORMATS_JPG_STAGE_H                     368.0
 
-// Bottom-left card: SVG vector stage (x=32..588, y=556..788, 556x232)
+// Bottom-left card: SVG vector stage (x=32..440, y=556..788, 408x232). Tiger stays centered.
 #define GRAPHICSFORMATS_SVG_STAGE_X                     32.0
 #define GRAPHICSFORMATS_SVG_STAGE_Y                     556.0
-#define GRAPHICSFORMATS_SVG_STAGE_W                     556.0
+#define GRAPHICSFORMATS_SVG_STAGE_W                     408.0
 #define GRAPHICSFORMATS_SVG_STAGE_H                     232.0
 #define GRAPHICSFORMATS_SVG_MIN_SIZE                    162.0
 #define GRAPHICSFORMATS_SVG_MAX_SIZE                    220.0
-#define GRAPHICSFORMATS_SVG_REBUILD_X                   197.0
+#define GRAPHICSFORMATS_SVG_REBUILD_X                   123.0
 #define GRAPHICSFORMATS_SVG_REBUILD_Y                   559.0
 #define GRAPHICSFORMATS_SVG_REBUILD_W                   226.0
 #define GRAPHICSFORMATS_SVG_REBUILD_H                   226.0
 
-// Bottom-right card: PNG sequence stage (x=636..1288, y=556..788, 652x232)
-#define GRAPHICSFORMATS_PNG_STAGE_X                     636.0
+// Bottom-center card: DXF stage (x=488..856, y=556..788, 368x232). White background, black drawing.
+#define GRAPHICSFORMATS_DXF_STAGE_X                     488.0
+#define GRAPHICSFORMATS_DXF_STAGE_Y                     556.0
+#define GRAPHICSFORMATS_DXF_STAGE_W                     368.0
+#define GRAPHICSFORMATS_DXF_STAGE_H                     232.0
+#define GRAPHICSFORMATS_DXF_REBUILD_X                   488.0
+#define GRAPHICSFORMATS_DXF_REBUILD_Y                   556.0
+#define GRAPHICSFORMATS_DXF_REBUILD_W                   368.0
+#define GRAPHICSFORMATS_DXF_REBUILD_H                   232.0
+
+// Bottom-right card: PNG sequence stage (x=904..1408, y=556..788, 504x232). Walk is shorter than the stage.
+#define GRAPHICSFORMATS_PNG_STAGE_X                     904.0
 #define GRAPHICSFORMATS_PNG_STAGE_Y                     556.0
-#define GRAPHICSFORMATS_PNG_STAGE_W                     652.0
+#define GRAPHICSFORMATS_PNG_STAGE_W                     504.0
 #define GRAPHICSFORMATS_PNG_STAGE_H                     232.0
-#define GRAPHICSFORMATS_PNG_TRACK_MIN_X                 656.0
-#define GRAPHICSFORMATS_PNG_TRACK_MAX_X                 1268.0
-#define GRAPHICSFORMATS_PNG_REBUILD_X                   648.0
+#define GRAPHICSFORMATS_PNG_TRACK_MIN_X                 971.0
+#define GRAPHICSFORMATS_PNG_TRACK_MAX_X                 1341.0
+#define GRAPHICSFORMATS_PNG_REBUILD_X                   963.0
 #define GRAPHICSFORMATS_PNG_REBUILD_Y                   588.0
-#define GRAPHICSFORMATS_PNG_REBUILD_W                   628.0
+#define GRAPHICSFORMATS_PNG_REBUILD_W                   386.0
 #define GRAPHICSFORMATS_PNG_REBUILD_H                   166.0
 #define GRAPHICSFORMATS_PNG_SPEED_PX_SEC                173.4
 
@@ -226,6 +236,8 @@ class GRAPHICSFORMATS : public APPFLOWGRAPHICS, public XFSMACHINE
 
     GRPVECTORFILE*                  vectorfile; 
     GRP2DVECTORFILERENDERAGG        vectorfile_render;
+    GRPVECTORFILE*                  dxffile;
+    GRP2DVECTORFILERENDERAGG        dxf_render;
     GRPBITMAP*                      svg_bg_bitmap;
     double                          svg_zoom;
     bool                            svg_zoom_invert;

@@ -422,9 +422,11 @@ bool NETCONN_COREPROTOCOL1::BindUpdateClasses(DIOCOREPROTOCOL* protocol, bool si
     }
 
   // Sink connections (viewer) only receive; producers require the initial UpdateClass push.
-  bool agentadded = protocol->UpdateClass_Add(NETCONN_COREPROTOCOL_UPDATECLASS_AGENTSTATE, agentstate, !sinkonly, sinkonly?0:180, sinkonly?DIOCOREPROTOCOL_UPDATECLASS_FLAG_FORCHANGE:0);
+  // TESTSTATE first: ManagerUpdateClasses sends required initials in bind order; a slow/failed
+  // AGENTSTATE RPC must not delay the UI-visible TestState (server/viewer showed 0,"" for a while).
   bool testadded  = protocol->UpdateClass_Add(NETCONN_COREPROTOCOL_UPDATECLASS_TESTSTATE, teststate, !sinkonly, 0, DIOCOREPROTOCOL_UPDATECLASS_FLAG_FORCHANGE);
   bool groupadded = protocol->UpdateClass_Add(NETCONN_COREPROTOCOL_UPDATECLASS_GROUPSUBGROUPSTATE, groupsubgroupstate, !sinkonly, 0, DIOCOREPROTOCOL_UPDATECLASS_FLAG_FORCHANGE);
+  bool agentadded = protocol->UpdateClass_Add(NETCONN_COREPROTOCOL_UPDATECLASS_AGENTSTATE, agentstate, !sinkonly, sinkonly?0:180, sinkonly?DIOCOREPROTOCOL_UPDATECLASS_FLAG_FORCHANGE:0);
 
   if(!agentadded && !protocol->UpdateClass_Get(NETCONN_COREPROTOCOL_UPDATECLASS_AGENTSTATE))
     {

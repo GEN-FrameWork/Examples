@@ -32,6 +32,7 @@
 
 #include "XDateTime.h"
 #include "XFSMachine.h"
+#include "XPath.h"
 #include "XString.h"
 #include "XScheduler.h"
 
@@ -99,6 +100,8 @@ class XTIME;
 class XTIMER;
 class XRAND;
 class XTHREAD;
+class XTHREADCOLLECTED;
+class XMUTEX;
 class XDIR;
 class XSCHEDULER;
 class XSCHEDULER_XEVENT;
@@ -108,6 +111,7 @@ class DIOCHECKINTERNETCONNECTION;
 class DIOSCRAPERWEBPUBLICIP;
 class DIOSCRAPERWEBGEOLOCATIONIP;
 class DIOSCRAPERWEBUSERAGENTID;
+class DIOCOREPROTOCOL_CONNECTION;
 class DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT;
 class APPFLOWINTERNETSERVICES;
 class NETCONN_COREPROTOCOL_CONNECTIONSMANAGER;
@@ -150,15 +154,35 @@ class NETCONN : public APPFLOWCONSOLE, public XOBSERVER, public XFSMACHINE
     void                                        HandleEvent_CoreProtocolConnectionManager     (DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT* event);    
     void                                        HandleEvent                                   (XEVENT* xevent);
 
+    #ifdef DIO_COREPROTOCOL_FILETRANSFER_ACTIVE
+    bool                                        FileTransfer_StartAsync                       (DIOCOREPROTOCOL_CONNECTION* connection, bool isask, XCHAR* origin, XCHAR* destination);
+    static void                                 ThreadFileTransfer                            (void* param);
+    #endif
+
     void                                        Clean                                         ();
 
     XTIMER*                                     xtimerupdateconsole;
+    XTIMER*                                     xtimertransportrecover;
     XMUTEX*                                     xmutexshowallstatus;    
 
     bool                                        modeserver;
     XDWORD                                      protocoltype; // 0=server, 1=CLIENT1, 2=CLIENT2, 3=VIEWER
+    bool                                        autofileask;      // argv FILEASK: run one client File_Ask after Active
+    bool                                        autofileask_done;
+    bool                                        autofilesend;     // argv FILESEND: run one client File_Send after Active
+    bool                                        autofilesend_done;
 
     NETCONN_COREPROTOCOL_CONNECTIONSMANAGER*    connectionsmanager;
+
+    #ifdef DIO_COREPROTOCOL_FILETRANSFER_ACTIVE
+    XTHREADCOLLECTED*                           filetransfer_xthread;
+    XMUTEX*                                     filetransfer_xmutex;
+    DIOCOREPROTOCOL_CONNECTION*                 filetransfer_connection;
+    XPATH                                       filetransfer_origin;
+    XPATH                                       filetransfer_destination;
+    bool                                        filetransfer_isask;
+    bool                                        filetransfer_pending;
+    #endif
 
     NETCONN_STATE_AGENT*                        agentstate;
     NETCONN_STATE_TEST*                         teststate;

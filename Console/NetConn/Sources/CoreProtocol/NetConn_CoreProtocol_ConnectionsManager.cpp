@@ -44,8 +44,11 @@
 
 #include "DIOFactory.h"
 #include "DIOStreamTCPIPConfig.h"
+#include "DIOStreamTCPIPServer.h"
 #include "DIOStreamUARTConfig.h"
 #include "DIOStream.h"
+#include "DIOStreamConfig.h"
+#include "XTrace.h"
 
 #ifdef DIO_STREAMTLS_ACTIVE
 #include "DIOStreamTLSConfig.h"
@@ -178,19 +181,68 @@ bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::Ini(bool isserver)
         }
     }
 
-  if((authmode == DIOCOREPROTOCOL_AUTHENTICATIONMODE_MTLS) && !APPFLOW_CFG.CoreProtocol_IsTLS())
+  DIOCOREPROTOCOL_CIPHERMODE ciphermode = DIOCOREPROTOCOL_CIPHERMODE_NONE;
+  bool                       isserial   = (APPFLOW_CFG.CoreProtocol_GetTransportType() &&
+                                           !APPFLOW_CFG.CoreProtocol_GetTransportType()->Compare(NL("SERIAL"), true));
+
+  if(APPFLOW_CFG.CoreProtocol_GetCipherMode() && !APPFLOW_CFG.CoreProtocol_GetCipherMode()->IsEmpty())
+    {
+      if(!protocolCFG.CipherMode_FromString(APPFLOW_CFG.CoreProtocol_GetCipherMode()->Get(), ciphermode))
+        {
+          return false;
+        }
+    }
+
+  if((authmode == DIOCOREPROTOCOL_AUTHENTICATIONMODE_MTLS) && (ciphermode != DIOCOREPROTOCOL_CIPHERMODE_TLS))
+    {
+      return false;
+    }
+
+  if((ciphermode == DIOCOREPROTOCOL_CIPHERMODE_TLS) && isserial)
     {
       return false;
     }
 
   protocolCFG.SetAuthenticationMode(authmode);
+  protocolCFG.SetCipherMode(ciphermode);
 
   // Header compression is unused: framing needs a self-delimiting serialization root.
   protocolCFG.SetIsCompressHeader(false);
   protocolCFG.SetIsCompressContent(true);
 
   protocolCFG.SetTimeOutNoResponse(30);
-  protocolCFG.SetTimeToEliminateConnectionDisconnect(1);
+  // Keep disconnected connection objects briefly so accept-thread / SendMsg / Client1 rejoin settle.
+  protocolCFG.SetTimeToEliminateConnectionDisconnect(10);
+
+  protocolCFG.SetTimeSyncEnable(APPFLOW_CFG.CoreProtocol_GetTimeSyncEnable());
+  protocolCFG.SetTimeSyncInterval((APPFLOW_CFG.CoreProtocol_GetTimeSyncInterval() > 0) ? (XDWORD)APPFLOW_CFG.CoreProtocol_GetTimeSyncInterval() : 3600);
+
+  // channelmode omitted or duplex = previous behaviour; half = half-duplex medium policy (any link that is not full-duplex).
+  protocolCFG.SetChannelMode(DIOCOREPROTOCOL_CHANNELMODE_DUPLEX);
+  if(APPFLOW_CFG.CoreProtocol_GetChannelMode() && !APPFLOW_CFG.CoreProtocol_GetChannelMode()->Compare(NL("half"), true))
+    {
+      protocolCFG.SetChannelMode(DIOCOREPROTOCOL_CHANNELMODE_HALF);
+    }
+
+  if(APPFLOW_CFG.CoreProtocol_GetHalfTimeOutBusFree() > 0)
+    {
+      protocolCFG.SetHalfTimeOutBusFree((XDWORD)APPFLOW_CFG.CoreProtocol_GetHalfTimeOutBusFree());
+    }
+
+  if(APPFLOW_CFG.CoreProtocol_GetHalfTimeOutSendData() > 0)
+    {
+      protocolCFG.SetHalfTimeOutSendData((XDWORD)APPFLOW_CFG.CoreProtocol_GetHalfTimeOutSendData());
+    }
+
+  if(APPFLOW_CFG.CoreProtocol_GetHalfMaxRetries() >= 0)
+    {
+      protocolCFG.SetHalfMaxRetries((XDWORD)APPFLOW_CFG.CoreProtocol_GetHalfMaxRetries());
+    }
+
+  if(APPFLOW_CFG.CoreProtocol_GetHalfMaxFrameSize() > 0)
+    {
+      protocolCFG.SetHalfMaxFrameSize((XDWORD)APPFLOW_CFG.CoreProtocol_GetHalfMaxFrameSize());
+    }
 
   // ------------------------------------------------------------------------------------------------------
 
@@ -200,7 +252,7 @@ bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::Ini(bool isserver)
       DIOSTREAM*             diostreamTCPIP    = NULL;
   
       #ifdef DIO_STREAMTLS_ACTIVE
-      if(APPFLOW_CFG.CoreProtocol_IsTLS())
+      if(ciphermode == DIOCOREPROTOCOL_CIPHERMODE_TLS)
         {
           DIOSTREAMTLSCONFIG* diostreamTLSCFG = GEN_NEW DIOSTREAMTLSCONFIG();
           if(!diostreamTLSCFG)
@@ -212,6 +264,9 @@ bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::Ini(bool isserver)
           diostreamTLSCFG->SetMode(isserver?DIOSTREAMMODE_SERVERMULTISOCKET:DIOSTREAMMODE_CLIENT);
           diostreamTLSCFG->SetMinVersion(DIOSTREAMTLS_MSG_VERSION_TLS_1_3);
           diostreamTLSCFG->SetMaxVersion(DIOSTREAMTLS_MSG_VERSION_TLS_1_3);
+          // Concurrent CLIENT1/CLIENT2/VIEWER + PQC handshake needs headroom; NetConn still retries if peer is down.
+          diostreamTLSCFG->SetConnectionTimeout(5);
+          diostreamTLSCFG->SetHandshakeTimeout(15);
           diostreamTLSCFG->CipherSuites_AddRecommendedProfile();
 
           // Key exchange: post-quantum hybrids first, classical fallback (both ends are GEN).
@@ -301,6 +356,13 @@ bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::Ini(bool isserver)
     {
       protocolCFG.SetIsEncapsulatedBase64(true);
 
+      // Prefer compact binary on UART when fastcipher adds AEAD overhead.
+      if(ciphermode == DIOCOREPROTOCOL_CIPHERMODE_FASTCIPHER)
+        {
+          protocolCFG.SetSerializationFormat(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_BINARY);
+          protocolCFG.SetIsCompressContent(false);
+        }
+
       protocolCFG.BusMode_Activate(true);
 
       DIOSTREAMUARTCONFIG*  diostreamUARTCFG = NULL;
@@ -338,6 +400,8 @@ bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::Ini(bool isserver)
   
   // ------------------------------------------------------------------------------------------------------
 
+  // Parent Ini Open()s registered DIOSTREAMs once. Do not Open here first: TLS client Open()
+  // would Close+handshake twice, and SERVERMULTISOCKET would CreateStream twice.
   status = DIOCOREPROTOCOL_CONNECTIONSMANAGER::Ini(); 
   if(!status)
     {
@@ -1188,17 +1252,9 @@ bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::SendViewerUpdate(DIOCOREPROTOCOL_C
       return false;
     }
 
-  if(viewerconnection->HalfDuplex_HasPendingRequest())
-    {
-      return EnqueueViewerUpdate(viewerconnection, classname, content);
-    }
-
-  XUUID id_message;
-  if(viewerconnection->UpdateClass_Do(&id_message, classname, &content))
-    {
-      return true;
-    }
-
+  // Always queue: inline UpdateClass_Do from ThreadConnections (inside producer UpdateClass
+  // receive → Relay) raced connection eliminate / TLS I/O on Client1 reconnect (server AV
+  // right after teststate confirm). Main loop ProcessViewerRelayQueue drains the queue.
   return EnqueueViewerUpdate(viewerconnection, classname, content);
 }
 
@@ -1310,13 +1366,38 @@ bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::RelayUpdateClassToViewers(DIOCOREP
   DIOCOREPROTOCOL_SERIALIZATIONFORMAT format = protocolCFG.GetSerializationFormat();
   bool status = false;
 
+  // Snapshot under connections mutex: AutomaticOperations may DeleteAllDisconnected mid-loop
+  // (Client1 kill+rejoin) and invalidate Connections_GetAll() indices/pointers.
+  XVECTOR<DIOCOREPROTOCOL_CONNECTION*> viewers;
+  if(Connections_GetXMutex())
+    {
+      Connections_GetXMutex()->Lock();
+    }
   for(XDWORD c=0; c<Connections_GetAll()->GetSize(); c++)
     {
-      DIOCOREPROTOCOL_CONNECTION*             viewerconnection = Connections_GetAll()->Get(c);
+      DIOCOREPROTOCOL_CONNECTION* candidate = Connections_GetAll()->Get(c);
+      if(candidate && IsViewerConnection(candidate) && candidate->Status_IsOperational())
+        {
+          viewers.Add(candidate);
+        }
+    }
+  if(Connections_GetXMutex())
+    {
+      Connections_GetXMutex()->UnLock();
+    }
+
+  for(XDWORD c=0; c<viewers.GetSize(); c++)
+    {
+      DIOCOREPROTOCOL_CONNECTION*             viewerconnection = viewers.Get(c);
       NETCONN_COREPROTOCOL1*                  viewer1          = GetProtocol1(viewerconnection);
       NETCONN_COREPROTOCOL2*                  viewer2          = GetProtocol2(viewerconnection);
 
-      if(!viewerconnection || !IsViewerConnection(viewerconnection) || !viewerconnection->Status_IsOperational())
+      if(!viewerconnection || (!viewer1 && !viewer2))
+        {
+          continue;
+        }
+
+      if(!viewerconnection->Status_IsOperational())
         {
           continue;
         }
@@ -1691,6 +1772,31 @@ void NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::HandleEvent_CoreProtocolConnection
                                                                                         SyncViewersFromProducers();
                                                                                       }
 
+                                                                                    // Client producer: once, when first reaching Ready/Active from handshake,
+                                                                                    // mark UI classes dirty so FLAG_FORCHANGE pushes TestState/Sensor promptly.
+                                                                                    if(!NETCONN::IsServer() && netconn &&
+                                                                                       ((event->GetNextStatus() == DIOCOREPROTOCOL_CONNECTION_STATUS_READY) ||
+                                                                                        (event->GetNextStatus() == DIOCOREPROTOCOL_CONNECTION_STATUS_ACTIVE)) &&
+                                                                                       (event->GetActualStatus() < DIOCOREPROTOCOL_CONNECTION_STATUS_READY))
+                                                                                      {
+                                                                                        if(netconn->GetTestState())
+                                                                                          {
+                                                                                            netconn->GetTestState()->SetHasBeenChanged(true);
+                                                                                          }
+                                                                                        if(netconn->GetAgentState())
+                                                                                          {
+                                                                                            netconn->GetAgentState()->SetHasBeenChanged(true);
+                                                                                          }
+                                                                                        if(netconn->GetSensorState())
+                                                                                          {
+                                                                                            netconn->GetSensorState()->SetHasBeenChanged(true);
+                                                                                          }
+                                                                                        if(netconn->GetDeviceState())
+                                                                                          {
+                                                                                            netconn->GetDeviceState()->SetHasBeenChanged(true);
+                                                                                          }
+                                                                                      }
+
                                                                                     if(event->GetNextStatus() == DIOCOREPROTOCOL_CONNECTION_STATUS_DISCONNECTED)
                                                                                       {
                                                                                         ReleaseConnectionProtocols(connection);
@@ -1872,6 +1978,14 @@ bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::ReleaseConnectionProtocols(DIOCORE
   if(!list)
     {
       return false;
+    }
+
+  // Drop UpdateClass entries before deleting session modules: classptr aliases agent/test/sensor
+  // states owned by protocol1/2. Leaving them dangling caused ACCESS VIOLATION on Client1
+  // reconnect (server still matched UpdateClass against freed state during eliminate window).
+  if(connection && connection->GetCoreProtocol())
+    {
+      connection->GetCoreProtocol()->UpdateClass_DeleteAll();
     }
 
   connectionprotocols.Delete(connection);
@@ -2160,12 +2274,325 @@ bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::ApplyTLSCredentials(DIOSTREAMTLSCO
 *---------------------------------------------------------------------------------------------------------------------*/
 void NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::Clean()
 {
-  protocol1_enabled      = false;
-  protocol2_enabled      = false;
-  viewerrelay            = NULL;
-  ownsviewerrelay        = false;
-  sessionstates_xmutex   = NULL;
-  suppress_viewer_sync   = false;
+  protocol1_enabled            = false;
+  protocol2_enabled            = false;
+  viewerrelay                  = NULL;
+  ownsviewerrelay              = false;
+  sessionstates_xmutex         = NULL;
+  suppress_viewer_sync         = false;
+  diostream_recover_attempts   = 0;
+  diostream_last_log_attempt   = 0;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         static XCHAR* NetConn_DIOStream_TypeName(DIOSTREAMTYPE type)
+* @brief      Label for DIOSTREAMTYPE (status UI only).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+static XCHAR* NetConn_DIOStream_TypeName(DIOSTREAMTYPE type)
+{
+  switch(type)
+    {
+      case DIOSTREAMTYPE_UART      : return NL("UART");
+      case DIOSTREAMTYPE_USB       : return NL("USB");
+      case DIOSTREAMTYPE_ICMP      : return NL("ICMP");
+      case DIOSTREAMTYPE_UDP       : return NL("UDP");
+      case DIOSTREAMTYPE_TCPIP     : return NL("TCPIP");
+      case DIOSTREAMTYPE_BLUETOOTH : return NL("BT");
+      case DIOSTREAMTYPE_SPI       : return NL("SPI");
+      case DIOSTREAMTYPE_I2C       : return NL("I2C");
+      default                       : return NL("stream");
+    }
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         static bool NetConn_DIOStream_ServerMultiSocketPipelineLive
+* @brief      True when TCP/TLS SERVERMULTISOCKET already has accept work in flight.
+* @note       NetConn-only policy: once Open() created child streams or listen handle is set,
+*             Close/Open recover must not run (heap race). Does not change GEN DIOSTREAM Close().
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+static bool NetConn_DIOStream_ServerMultiSocketPipelineLive(DIOSTREAM* diostream, DIOSTREAMCONFIG* config)
+{
+  // Note: DIOSTREAMCONFIG::IsServer() is true only for DIOSTREAMMODE_SERVER, not SERVERMULTISOCKET.
+  // NetConn must key off GetMode() so TCP/TLS listen is not treated as a dial-up client.
+  if(!diostream || !config || (config->GetMode() != DIOSTREAMMODE_SERVERMULTISOCKET))
+    {
+      return false;
+    }
+
+  DIOSTREAMTCPIPCONFIG* tcpipcfg = dynamic_cast<DIOSTREAMTCPIPCONFIG*>(config);
+  if(tcpipcfg && (tcpipcfg->GetHandleMultiServer() != -1))
+    {
+      return true;
+    }
+
+  DIOSTREAMTCPIPSERVER* server = dynamic_cast<DIOSTREAMTCPIPSERVER*>(diostream);
+  if(server && (server->GetNumMultiSocketStreams() > 0))
+    {
+      return true;
+    }
+
+  return false;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::DIOStream_IsReady()
+* @brief      True when a configured DIOSTREAM is connected (any physical type).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::DIOStream_IsReady()
+{
+  // CoreProtocol session already up (Connected..Instability): transport is usable even if
+  // the parent DIOSTREAM status briefly disagrees (TLS client Auth vs IsConnected race).
+  // Recover Close here was aborting live Authenticated sessions.
+  {
+    XVECTOR<DIOCOREPROTOCOL_CONNECTION*>* connections = Connections_GetAll();
+    if(connections)
+      {
+        for(XDWORD c=0; c<connections->GetSize(); c++)
+          {
+            DIOCOREPROTOCOL_CONNECTION* connection = connections->Get(c);
+            if(connection && connection->Status_IsSessionAlive())
+              {
+                return true;
+              }
+          }
+      }
+  }
+
+  XMAP<DIOSTREAMCONFIG*, DIOSTREAM*>* streams = DIOStream_GetAll();
+  if(!streams)
+    {
+      return false;
+    }
+
+  for(XDWORD c=0; c<streams->GetSize(); c++)
+    {
+      DIOSTREAM*       diostream = streams->GetElement(c);
+      DIOSTREAMCONFIG* config    = streams->GetKey(c);
+      if(!diostream)
+        {
+          continue;
+        }
+
+      if(diostream->IsConnected())
+        {
+          return true;
+        }
+
+      // TCP/TLS SERVERMULTISOCKET: listen pipeline (or bound handle) counts as ready
+      // with no peer yet — NetConn must not thrash Close/Open on the accept thread.
+      if(NetConn_DIOStream_ServerMultiSocketPipelineLive(diostream, config))
+        {
+          return true;
+        }
+    }
+
+  return false;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::DIOStream_GetStatusText(XSTRING& text)
+* @brief      Console status for NetConn-configured DIOSTREAM instances.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::DIOStream_GetStatusText(XSTRING& text)
+{
+  XMAP<DIOSTREAMCONFIG*, DIOSTREAM*>* streams = DIOStream_GetAll();
+  if(!streams || !streams->GetSize())
+    {
+      text = NL("no transport");
+      return false;
+    }
+
+  text.Empty();
+
+  for(XDWORD c=0; c<streams->GetSize(); c++)
+    {
+      DIOSTREAM*       diostream = streams->GetElement(c);
+      DIOSTREAMCONFIG* config    = streams->GetKey(c);
+      if(!diostream)
+        {
+          continue;
+        }
+
+      XSTRING piece;
+      XCHAR*  name = NetConn_DIOStream_TypeName(config ? config->GetType() : diostream->GetType());
+
+      if(diostream->IsConnected())
+        {
+          piece.Format(NL("%s:connected"), name);
+        }
+       else if(config && (config->GetMode() == DIOSTREAMMODE_SERVERMULTISOCKET))
+        {
+          DIOSTREAMTCPIPCONFIG* tcpipcfg = dynamic_cast<DIOSTREAMTCPIPCONFIG*>(config);
+          if(tcpipcfg && (tcpipcfg->GetHandleMultiServer() != -1))
+            {
+              piece.Format(NL("%s:listening"), name);
+            }
+           else if(NetConn_DIOStream_ServerMultiSocketPipelineLive(diostream, config))
+            {
+              piece.Format(NL("%s:starting"), name);
+            }
+           else
+            {
+              piece.Format(NL("%s:down(retry %u)"), name, diostream_recover_attempts);
+            }
+        }
+       else if(diostream->GetStatus() == DIOSTREAMSTATUS_GETTINGCONNECTION)
+        {
+          piece.Format(NL("%s:connecting"), name);
+        }
+       else
+        {
+          piece.Format(NL("%s:down(retry %u)"), name, diostream_recover_attempts);
+        }
+
+      if(!text.IsEmpty())
+        {
+          text += NL(" | ");
+        }
+      text += piece;
+    }
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::DIOStream_TryRecover()
+* @brief      NetConn non-blocking DIOSTREAM Close/Open retry (UART/TCPIP/future types).
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool NETCONN_COREPROTOCOL_CONNECTIONSMANAGER::DIOStream_TryRecover()
+{
+  XMAP<DIOSTREAMCONFIG*, DIOSTREAM*>* streams = DIOStream_GetAll();
+  if(!streams || !streams->GetSize())
+    {
+      XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, NL("[NetConn] DIOStream recover: no streams registered"));
+      return false;
+    }
+
+  if(DIOStream_IsReady())
+    {
+      diostream_recover_attempts = 0;
+      return true;
+    }
+
+  bool any_action = false;
+
+  for(XDWORD c=0; c<streams->GetSize(); c++)
+    {
+      DIOSTREAM*       diostream = streams->GetElement(c);
+      DIOSTREAMCONFIG* config    = streams->GetKey(c);
+      if(!diostream)
+        {
+          continue;
+        }
+
+      if(diostream->IsConnected())
+        {
+          continue;
+        }
+
+      // Never Close a transport that still has a live CoreProtocol session on it.
+      {
+        DIOCOREPROTOCOL_CONNECTION* live = Connections_Get(diostream);
+        if(live && live->Status_IsSessionAlive())
+          {
+            continue;
+          }
+      }
+
+      // SERVERMULTISOCKET: never Close/Open after Open() — GEN accept thread owns child
+      // stream configs; NetConn Close+Open caused _CrtIsValidHeapPointer. UART/TCP client keep Close+Open.
+      // (Do not use IsServer(): GEN returns false for SERVERMULTISOCKET.)
+      if(config && (config->GetMode() == DIOSTREAMMODE_SERVERMULTISOCKET))
+        {
+          if(NetConn_DIOStream_ServerMultiSocketPipelineLive(diostream, config))
+            {
+              continue;
+            }
+
+          any_action = true;
+          diostream_recover_attempts++;
+
+          if((diostream_recover_attempts == 1) || ((diostream_recover_attempts % 5) == 0))
+            {
+              if(diostream_last_log_attempt != diostream_recover_attempts)
+                {
+                  diostream_last_log_attempt = diostream_recover_attempts;
+                  XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, NL("[NetConn] DIOStream server Open-only recover attempt %u"), diostream_recover_attempts);
+                }
+            }
+
+          diostream->Open();
+          continue;
+        }
+
+      // Dial in progress: wait for connect/handshake budget before force-reopen.
+      // TLS Open is sync and can run connectiontimeout+handshaketimeout; cutting it early
+      // caused clients-before-server thrash / ACCESS VIOLATION with concurrent peers.
+      if(diostream->GetStatus() == DIOSTREAMSTATUS_GETTINGCONNECTION)
+        {
+          XTIMER* xtimerconnection = diostream->GetXTimerConnection();
+          XDWORD  waitms           = 3000;
+
+          if(config && config->IsTLS())
+            {
+              waitms = 20000;
+            }
+
+          if(xtimerconnection && (xtimerconnection->GetMeasureMilliSeconds() < waitms))
+            {
+              continue;
+            }
+        }
+
+      any_action = true;
+      diostream_recover_attempts++;
+
+      if((diostream_recover_attempts == 1) || ((diostream_recover_attempts % 5) == 0))
+        {
+          if(diostream_last_log_attempt != diostream_recover_attempts)
+            {
+              diostream_last_log_attempt = diostream_recover_attempts;
+              XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, NL("[NetConn] DIOStream recover attempt %u status=%d (no link / no peer)"), diostream_recover_attempts, (int)diostream->GetStatus());
+            }
+        }
+
+      // Client/UART recover: avoid Close when already down (TLS Open closes itself if needed).
+      // Clients-before-server was thrashing Close+Open during peer TLS accept.
+      if(diostream->GetStatus() != DIOSTREAMSTATUS_DISCONNECTED)
+        {
+          diostream->Close();
+          diostream->SetStatus(DIOSTREAMSTATUS_DISCONNECTED);
+        }
+
+      if(diostream->GetXTimerConnection())
+        {
+          diostream->GetXTimerConnection()->Reset();
+        }
+
+      diostream->Open();
+    }
+
+  return DIOStream_IsReady();
 }
 
 

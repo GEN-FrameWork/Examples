@@ -3,7 +3,7 @@
 * @file       GraphicsFormats.cpp
 * 
 * @class      GRAPHICSFORMATS
-* @brief      Graphics Formats Example class (SVG, PNG sequence, JPG, MP4)
+* @brief      Graphics Formats Example class (SVG, DXF, PNG sequence, JPG, MP4)
 * @ingroup    EXAMPLES
 * 
 * @copyright  EndoraSoft. All rights reserved.
@@ -96,6 +96,13 @@
 #include "GRPVideoFileAVI.h"
 #include "GRPVectorFile.h"
 #include "GRPXEvent.h"
+
+#ifdef GRP_VECTOR_FILE_DXF_ACTIVE
+#include "GRPVectorFileDXF.h"
+#include "GRPVectorFileDXFTextSection.h"
+#include "GRPVectorFileDXFTextSectionHeader.h"
+#include "GRPVectorFileDXFTextSectionEntities.h"
+#endif
 
 #ifdef SND_ACTIVE
 #include "SNDFactory.h"
@@ -432,6 +439,12 @@ bool GRAPHICSFORMATS::AppProc_End()
       vectorfile = NULL;
     }
 
+  if(dxffile)
+    {
+      GEN_DELETE dxffile;
+      dxffile = NULL;
+    }
+
   //--------------------------------------------------------------------------------------
 
   if(jpgbitmap)
@@ -659,7 +672,7 @@ bool GRAPHICSFORMATS::UpdateInput()
 /**-------------------------------------------------------------------------------------------------------------------
 *
 * @fn         bool GRAPHICSFORMATS::Ini_Graphics(GRPSCREEN* screen)
-* @brief      Initializes the graphics subsystem and loads SVG, JPG and PNG sequence assets.
+* @brief      Initializes the graphics subsystem and loads SVG, DXF, JPG and PNG sequence assets.
 * @ingroup    EXAMPLES
 *
 * @param[in]  screen : Screen where the graphics or user interface resources are created.
@@ -698,7 +711,26 @@ bool GRAPHICSFORMATS::Ini_Graphics(GRPSCREEN* screen)
     }
 
   //--------------------------------------------------------------------------------------
-  // 2. JPG Raster (parrot.jpg) & 3. PNG Sequence (gigolord_walk)
+  // 2. DXF (broadway-baker-plans.dxf) — black drawing on the white stage
+
+  pathvf.Empty();
+  GEN_XPATHSMANAGER.GetPathOfSection(XPATHSMANAGERSECTIONTYPE_GRAPHICS, pathvf);
+  pathvf.Slash_Add();
+  pathvf.Add(NL("broadway-baker-plans.dxf"));
+
+  dxf_render.SetBackgroundIsDark(false);
+  dxf_render.SetForceColor(true, GRP2DCOLOR_RGBA8(0, 0, 0, 255));
+  dxf_render.SetLineWidth(1.0);
+  dxf_render.SetDrawText(true);
+
+  dxffile = GRPVECTORFILE::CreateInstance(pathvf);
+  if(dxffile)
+    {
+      dxffile->Load();
+    }
+
+  //--------------------------------------------------------------------------------------
+  // 3. JPG Raster (parrot.jpg) & 4. PNG Sequence (gigolord_walk)
 
   GRPBITMAPFILE* bitmapfile = GEN_NEW GRPBITMAPFILE();
   if(bitmapfile)
@@ -888,6 +920,7 @@ bool GRAPHICSFORMATS::Ini_UserInterface(bool on)
     {
       canvas->CreateRebuildArea(GRAPHICSFORMATS_SVG_REBUILD_X, GRAPHICSFORMATS_SVG_REBUILD_Y, GRAPHICSFORMATS_SVG_REBUILD_W, GRAPHICSFORMATS_SVG_REBUILD_H);
     }
+  canvas->CreateRebuildArea(GRAPHICSFORMATS_DXF_REBUILD_X, GRAPHICSFORMATS_DXF_REBUILD_Y, GRAPHICSFORMATS_DXF_REBUILD_W, GRAPHICSFORMATS_DXF_REBUILD_H);
   canvas->CreateRebuildArea(GRAPHICSFORMATS_PNG_REBUILD_X, GRAPHICSFORMATS_PNG_REBUILD_Y, GRAPHICSFORMATS_PNG_REBUILD_W, GRAPHICSFORMATS_PNG_REBUILD_H);
         
   return true;
@@ -937,6 +970,41 @@ bool GRAPHICSFORMATS::UI_UpdateLegends()
   legend.Format(NL("Format: SVG (Vector AGG)  |  ViewBox: 900x900  |  Render: %.0f..%.0f px"),
                 GRAPHICSFORMATS_SVG_MIN_SIZE, GRAPHICSFORMATS_SVG_MAX_SIZE);
   UI_SetText(NL("legend_svg"), legend.Get());
+
+  // DXF legend (interpreted header + entity count, drawn black on white)
+  #ifdef GRP_VECTOR_FILE_DXF_ACTIVE
+  if(dxffile && (dxffile->GetType() == GRPVECTORFILETYPE_DXF))
+    {
+      GRPVECTORFILEDXF* dxf = (GRPVECTORFILEDXF*)dxffile;
+      XSTRING           version;
+      int               nentities = 0;
+
+      version = NL("DXF");
+
+      GRPVECTORFILEDXFTEXTSECTIONHEADER* header = (GRPVECTORFILEDXFTEXTSECTIONHEADER*)dxf->GetSection(GRPVECTORFILEDXFTEXTSECTION_TYPESECTION_HEADER);
+      if(header)
+        {
+          XVARIANT* var = header->GetVariable(NL("$ACADVER"));
+          if(var)
+            {
+              XSTRING value;
+              if(var->ToString(value) && !value.IsEmpty()) version = value;
+            }
+        }
+
+      GRPVECTORFILEDXFTEXTSECTIONENTITIES* entities = (GRPVECTORFILEDXFTEXTSECTIONENTITIES*)dxf->GetSection(GRPVECTORFILEDXFTEXTSECTION_TYPESECTION_ENTITIES);
+      if(entities && entities->GetEntities())
+        {
+          nentities = (int)entities->GetEntities()->GetSize();
+          nentities -= entities->GetNEntitys(NL("VERTEX"));
+          nentities -= entities->GetNEntitys(NL("SEQEND"));
+          if(nentities < 0) nentities = (int)entities->GetEntities()->GetSize();
+        }
+
+      legend.Format(NL("Format: DXF (AutoCAD %s)  |  Entities: %d  |  Black on white"), version.Get(), nentities);
+      UI_SetText(NL("legend_dxf"), legend.Get());
+    }
+  #endif
 
   // JPG legend (native 1:1)
   if(jpgbitmap)
@@ -1085,7 +1153,7 @@ bool GRAPHICSFORMATS::MP4Audio_Close()
 /**-------------------------------------------------------------------------------------------------------------------
 *
 * @fn         bool GRAPHICSFORMATS::DrawFrame()
-* @brief      Draws the current frame (SVG, JPG, PNG animation, MP4 video).
+* @brief      Draws the current frame (SVG, DXF, JPG, PNG animation, MP4 video).
 * @ingroup    EXAMPLES
 *
 * @return     bool : true if the operation is successful; otherwise false.
@@ -1165,7 +1233,17 @@ bool GRAPHICSFORMATS::DrawFrame()
     }
 
   //--------------------------------------------------------------------------------------
-  // 2. JPG Raster (parrot.jpg) — native 540x360 (1:1) centered inside top-left card stage
+  // 2. DXF (broadway-baker-plans.dxf) — black vectors cached over the white stage
+
+  if(dxffile)
+    {
+      dxf_render.RenderCached(dxffile, canvas,
+                              GRAPHICSFORMATS_DXF_STAGE_X, GRAPHICSFORMATS_DXF_STAGE_Y,
+                              GRAPHICSFORMATS_DXF_STAGE_W, GRAPHICSFORMATS_DXF_STAGE_H);
+    }
+
+  //--------------------------------------------------------------------------------------
+  // 3. JPG Raster (parrot.jpg) — native 540x360 (1:1) centered inside top-left card stage
 
   if(jpgbitmap)
     {
@@ -1176,7 +1254,7 @@ bool GRAPHICSFORMATS::DrawFrame()
     }
 
   //--------------------------------------------------------------------------------------
-  // 3. PNG Animation (gigolord_walk) — native 150x150 (1:1) walking inside bottom-right stage
+  // 4. PNG Animation (gigolord_walk) — native 150x150 (1:1) walking a short track inside the bottom-right stage
   //    Original frames (pngsequence[0]) face LEFT; flipped copy (pngsequence[1]) faces RIGHT.
 
   if(pngsequence[0])
@@ -1247,7 +1325,7 @@ bool GRAPHICSFORMATS::DrawFrame()
   
   GEN_USERINTERFACE.Update();
 
-  canvas->DrawFramerate(screen, 1152, 29);
+  canvas->DrawFramerate(screen, (double)screen->GetWidth() - 168.0, 29);
 
   if(!mp4_legend_updated && video_mp4 && video_mp4->IsOpen())
     {
@@ -1499,6 +1577,7 @@ void GRAPHICSFORMATS::Clean()
     }
   
   vectorfile       = NULL;
+  dxffile          = NULL;
   svg_bg_bitmap    = NULL;
   svg_zoom         = 0.0;
   svg_zoom_invert  = false;
