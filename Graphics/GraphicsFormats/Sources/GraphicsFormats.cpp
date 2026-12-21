@@ -1203,7 +1203,9 @@ bool GRAPHICSFORMATS::DrawFrame()
 
   //--------------------------------------------------------------------------------------
 
-  canvas->ReleaseDrawFramerate();   
+  #ifdef DEBUG_ACTIVE
+  canvas->ReleaseDrawFramerate();
+  #endif
 
   canvas->RebuildAllAreas();
 
@@ -1325,7 +1327,9 @@ bool GRAPHICSFORMATS::DrawFrame()
   
   GEN_USERINTERFACE.Update();
 
+  #ifdef DEBUG_ACTIVE
   canvas->DrawFramerate(screen, (double)screen->GetWidth() - 168.0, 29);
+  #endif
 
   if(!mp4_legend_updated && video_mp4 && video_mp4->IsOpen())
     {

@@ -18,7 +18,7 @@ project(graphicsformats)
 # --------------------------------------------------------------------
 # features/Defines
 
-option(DEBUG_FEATURE                                            "Debug mode"                                              ON )
+#option(DEBUG_FEATURE                                            "Debug mode"                                              ON )
 option(XTRACE_FEATURE                                           "XTrace"                                                  ON )
 #option(XTRACE_NOINTERNET_FEATURE                                "No need for trace dependencies with Internet"            ON )
 option(XTHREADCOLLECTED_FEATURE                                 "Thread Collected"                                        ON )

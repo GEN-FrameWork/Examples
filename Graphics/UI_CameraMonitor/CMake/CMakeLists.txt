@@ -18,7 +18,7 @@ project(ui_cameramonitor)
 # --------------------------------------------------------------------
 # features/Defines
 
-option(DEBUG_FEATURE                                            "Debug mode"                                              ON )
+#option(DEBUG_FEATURE                                            "Debug mode"                                              ON )
 option(XTRACE_FEATURE                                           "XTrace"                                                  ON )
 option(XTHREADCOLLECTED_FEATURE                                 "Thread Collected"                                        ON )
 #option(XMEMORY_CONTROL_FEATURE                                  "XMemory Control"                                         ON )

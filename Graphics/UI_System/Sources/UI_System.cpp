@@ -811,7 +811,9 @@ bool UI_SYSTEM::DrawFrame()
       return false;
     }
  
+  #ifdef DEBUG_ACTIVE
   canvas->ReleaseDrawFramerate();
+  #endif
 
   canvas->RebuildAllAreas();
 

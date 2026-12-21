@@ -761,7 +761,9 @@ bool UI_MESSAGE::DrawFrame()
       return false;
     }
  
+  #ifdef DEBUG_ACTIVE
   canvas->ReleaseDrawFramerate();
+  #endif
 
   // Transparent window + form color="black,75": AGG paints fills with "over" blending. If the
   // form (or its blinking icon) is redrawn without a fresh zero-alpha canvas, that 75% fill
@@ -781,7 +783,9 @@ bool UI_MESSAGE::DrawFrame()
 
   GEN_USERINTERFACE.Update();
 
+  #ifdef DEBUG_ACTIVE
   canvas->DrawFramerate(screen, 10, 30);
+  #endif
 
   return true;
 }

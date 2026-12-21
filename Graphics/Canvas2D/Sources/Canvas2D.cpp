@@ -813,7 +813,9 @@ bool CANVAS2D::DrawFrame()
   
   rand->Ini();
 
-  canvas->ReleaseDrawFramerate();       
+  #ifdef DEBUG_ACTIVE
+  canvas->ReleaseDrawFramerate();
+  #endif
   
   if(makeaction.Compare(NL("WALK WEST" ), true))   
     { 
@@ -919,7 +921,9 @@ bool CANVAS2D::DrawFrame()
   canvas->VectorFont_Printf(scrollposx + pos_signboard + 20, 90, TL(CANVAS2D_TRANSLATEID_CANVAS2D_ONCE_UPON_A_TIME));
   canvas->VectorFont_Printf(scrollposx + pos_signboard + 90, 130, TL(CANVAS2D_TRANSLATEID_CANVAS2D_IN_A_KINGDOM_FAR_FAR_AWAY));
   
+  #ifdef DEBUG_ACTIVE
   canvas->DrawFramerate(GetMainScreen(), scrollposx + 10, 30);
+  #endif
 
   nupdates++;
 
