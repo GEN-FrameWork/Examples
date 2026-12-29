@@ -210,6 +210,31 @@
           "forceWSL1Toolset": true
         }
       }
+    },
+    {
+      "name": "stm32",
+      "displayName": "STM32",
+      "description": "Ninja, Debug, TARGET=STM32. Compilacion cruzada con arm-none-eabi-gcc del host donde se instalo el toolchain. GEN_PreProject selecciona Common/CMake/Toolchains/stm32.toolchain.cmake. Salida unica en Build/Microprocessors/STM32. MCU por defecto STM32F072B-DISCO; NUCLEO-WB55 sigue seleccionable. Si se cambia de Windows a Linux/WSL, borrar esa cache. No reutiliza los numeros 8/9 de Android.",
+      "inherits": "gen-base-debug-ninja",
+      "binaryDir": "${sourceDir}/Build/Microprocessors/STM32",
+      "installDir": "${sourceDir}/Build/Microprocessors/STM32",
+      "cacheVariables": {
+        "TARGET": "STM32",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/Build/Microprocessors/STM32",
+        "STM32F072_FEATURE": "ON",
+        "STM32WB55_FEATURE": "OFF",
+        "STM32_BOARD_F072B_DISCO_FEATURE": "ON",
+        "STM32_BOARD_NUCLEO_WB55_FEATURE": "OFF"
+      },
+      "vendor": {
+        "microsoft.com/VisualStudioSettings/CMake/1.0": {
+          "hostOS": [
+            "Windows",
+            "Linux"
+          ],
+          "intelliSenseMode": "linux-gcc-arm"
+        }
+      }
     }
   ],
   "buildPresets": [
@@ -247,6 +272,11 @@
       "name": "7-linux-rpi64",
       "displayName": "7 - Linux Raspberry Pi x64",
       "configurePreset": "7-linux-rpi64"
+    },
+    {
+      "name": "stm32",
+      "displayName": "STM32",
+      "configurePreset": "stm32"
     }
   ],
   "testPresets": [
@@ -302,6 +332,14 @@
       "name": "7-linux-rpi64",
       "displayName": "7 - Linux Raspberry Pi x64",
       "configurePreset": "7-linux-rpi64",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "stm32",
+      "displayName": "STM32",
+      "configurePreset": "stm32",
       "output": {
         "outputOnFailure": true
       }
