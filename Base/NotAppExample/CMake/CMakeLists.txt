@@ -11,7 +11,7 @@ cmake_minimum_required(VERSION 3.16.0)
 set(GEN_DIRECTORY "../../../..") 
 
 # Default micro of each platform. Declared before GEN_PreProject.cmake and project().
-option(STM32_F072_FEATURE                                       "MCU STM32F072"                                           ON )
+option(STM32_F4_FEATURE                                         "MCU STM32F4"                                             ON )
 option(ESP32_CLASSIC_FEATURE                                    "MCU ESP32"                                               ON )
 set(GEN_PROJECT_MCU_OPTIONS_DECLARED TRUE)
 
