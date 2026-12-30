@@ -235,6 +235,30 @@
           "intelliSenseMode": "linux-gcc-arm"
         }
       }
+    },
+    {
+      "name": "esp32",
+      "displayName": "ESP32",
+      "description": "Ninja, Debug, TARGET=ESP32. Compilacion cruzada con el compilador de ESP-IDF del host donde se instalo ESP_IDF_TOOLCHAIN. GEN_PreProject selecciona Common/CMake/Toolchains/esp32.toolchain.cmake. Salida unica en Build/Microprocessors/ESP32. MCU por defecto ESP32 con placa ESP32 DevKitC. Si se cambia de Windows a Linux/WSL, borrar esa cache.",
+      "inherits": "gen-base-debug-ninja",
+      "binaryDir": "${sourceDir}/Build/Microprocessors/ESP32",
+      "installDir": "${sourceDir}/Build/Microprocessors/ESP32",
+      "cacheVariables": {
+        "TARGET": "ESP32",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/Build/Microprocessors/ESP32",
+        "ESP32_MCU_ESP32_FEATURE": "ON",
+        "ESP32_MCU_ESP32S3_FEATURE": "OFF",
+        "ESP32_MCU_ESP32C3_FEATURE": "OFF",
+        "ESP32_BOARD_DEVKITC_FEATURE": "ON"
+      },
+      "vendor": {
+        "microsoft.com/VisualStudioSettings/CMake/1.0": {
+          "hostOS": [
+            "Windows",
+            "Linux"
+          ]
+        }
+      }
     }
   ],
   "buildPresets": [
@@ -277,6 +301,11 @@
       "name": "stm32",
       "displayName": "STM32",
       "configurePreset": "stm32"
+    },
+    {
+      "name": "esp32",
+      "displayName": "ESP32",
+      "configurePreset": "esp32"
     }
   ],
   "testPresets": [
@@ -340,6 +369,14 @@
       "name": "stm32",
       "displayName": "STM32",
       "configurePreset": "stm32",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "esp32",
+      "displayName": "ESP32",
+      "configurePreset": "esp32",
       "output": {
         "outputOnFailure": true
       }

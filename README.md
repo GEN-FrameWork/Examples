@@ -13,7 +13,7 @@ The GEN FrameWork examples are a set of projects to test the different framework
 
 ## Base examples
 - **NoAppExample**, Minimum application: using the minimum dependencies of the framework.
-- **Canvas2DDisplay**, Minimum application for graphics on displays/LCDs.
+- **Canvas2DDisplay**, Minimum application for graphics on I2C and SPI displays/LCDs.
 - **AppBaseExample**, Example application of the use of the FrameWork Application classes.
 - **MemCtrlExample**, Example of using functions to control memory and avoid memory leaks.
 

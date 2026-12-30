@@ -109,7 +109,7 @@ include("${GEN_DIRECTORY}/Common/CMake/GEN_End.cmake")
 # Linux packaging: .desktop + hicolor icons (build dir + ~/.local/share)
 
 if(COMPILE_FOR_LINUX)
-  include("${GEN_DIRECTORY}/Common/CMake/Main/GEN_Main_Linux_DesktopPackage.cmake")
+  include("${GEN_DIRECTORY}/Common/CMake/Main/Linux/GEN_Main_Linux_DesktopPackage.cmake")
   gen_add_linux_desktop_package(
     STEM   "ui_console"
     PKGDIR "${CMAKE_CURRENT_SOURCE_DIR}/${APP_DIRECTORY_PACKAGE}/Linux"
