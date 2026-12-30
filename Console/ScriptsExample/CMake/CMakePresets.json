@@ -214,17 +214,13 @@
     {
       "name": "stm32",
       "displayName": "STM32",
-      "description": "Ninja, Debug, TARGET=STM32. Compilacion cruzada con arm-none-eabi-gcc del host donde se instalo el toolchain. GEN_PreProject selecciona Common/CMake/Toolchains/stm32.toolchain.cmake. Salida unica en Build/Microprocessors/STM32. MCU por defecto STM32F072B-DISCO; NUCLEO-WB55 sigue seleccionable. Si se cambia de Windows a Linux/WSL, borrar esa cache. No reutiliza los numeros 8/9 de Android.",
+      "description": "Ninja, Debug, TARGET=STM32. Compilacion cruzada con arm-none-eabi-gcc del host donde se instalo el toolchain. GEN_PreProject selecciona Common/CMake/Toolchains/stm32.toolchain.cmake. Salida unica en Build/Microprocessors/STM32. El micro lo elige el CMakeLists del proyecto. Si se cambia de Windows a Linux/WSL, borrar esa cache. No reutiliza los numeros 8/9 de Android.",
       "inherits": "gen-base-debug-ninja",
       "binaryDir": "${sourceDir}/Build/Microprocessors/STM32",
       "installDir": "${sourceDir}/Build/Microprocessors/STM32",
       "cacheVariables": {
         "TARGET": "STM32",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/Build/Microprocessors/STM32",
-        "STM32F072_FEATURE": "ON",
-        "STM32WB55_FEATURE": "OFF",
-        "STM32_BOARD_F072B_DISCO_FEATURE": "ON",
-        "STM32_BOARD_NUCLEO_WB55_FEATURE": "OFF"
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/Build/Microprocessors/STM32"
       },
       "vendor": {
         "microsoft.com/VisualStudioSettings/CMake/1.0": {
@@ -239,17 +235,13 @@
     {
       "name": "esp32",
       "displayName": "ESP32",
-      "description": "Ninja, Debug, TARGET=ESP32. Compilacion cruzada con el compilador de ESP-IDF del host donde se instalo ESP_IDF_TOOLCHAIN. GEN_PreProject selecciona Common/CMake/Toolchains/esp32.toolchain.cmake. Salida unica en Build/Microprocessors/ESP32. MCU por defecto ESP32 con placa ESP32 DevKitC. Si se cambia de Windows a Linux/WSL, borrar esa cache.",
+      "description": "Ninja, Debug, TARGET=ESP32. Compilacion cruzada con el compilador de ESP-IDF del host donde se instalo ESP_IDF_TOOLCHAIN. GEN_PreProject selecciona Common/CMake/Toolchains/esp32.toolchain.cmake. Salida unica en Build/Microprocessors/ESP32. El micro lo elige el CMakeLists del proyecto. Si se cambia de Windows a Linux/WSL, borrar esa cache.",
       "inherits": "gen-base-debug-ninja",
       "binaryDir": "${sourceDir}/Build/Microprocessors/ESP32",
       "installDir": "${sourceDir}/Build/Microprocessors/ESP32",
       "cacheVariables": {
         "TARGET": "ESP32",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/Build/Microprocessors/ESP32",
-        "ESP32_MCU_ESP32_FEATURE": "ON",
-        "ESP32_MCU_ESP32S3_FEATURE": "OFF",
-        "ESP32_MCU_ESP32C3_FEATURE": "OFF",
-        "ESP32_BOARD_DEVKITC_FEATURE": "ON"
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/Build/Microprocessors/ESP32"
       },
       "vendor": {
         "microsoft.com/VisualStudioSettings/CMake/1.0": {

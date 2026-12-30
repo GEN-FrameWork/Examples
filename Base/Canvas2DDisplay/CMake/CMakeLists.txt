@@ -11,6 +11,11 @@ cmake_minimum_required(VERSION 3.16.0)
 set(GEN_DIRECTORY "../../../..") 
 
 option(USE_CLANG_COMPILER_FEATURE                               "Use Clang Compiler"                                      ON)
+# Default micro of each platform. Declared before GEN_PreProject.cmake and project().
+option(STM32_F072_FEATURE                                       "MCU STM32F072"                                           ON )
+option(ESP32_CLASSIC_FEATURE                                    "MCU ESP32"                                               ON )
+set(GEN_PROJECT_MCU_OPTIONS_DECLARED TRUE)
+
 include("${GEN_DIRECTORY}/Common/CMake/GEN_PreProject.cmake")
 
 project(canvas2ddisplay)
@@ -42,7 +47,7 @@ option(DIO_STREAMSPI_EPAPERDISPLAY_SSD1681_FEATURE              "Stream SPI e-Pa
 option(APPFLOW_FEATURE                                          "Application flow modules"                                ON )
 
 # The classic ESP32 has no USB peripheral.
-if("${TARGET}" STREQUAL "ESP32" AND ESP32_MCU_ESP32_FEATURE)
+if("${TARGET}" STREQUAL "ESP32" AND ESP32_CLASSIC_FEATURE)
   set(DIO_STREAMUSB_FEATURE                                     OFF CACHE BOOL "Data Input/Output Stream USB"                FORCE)
 endif()
 
