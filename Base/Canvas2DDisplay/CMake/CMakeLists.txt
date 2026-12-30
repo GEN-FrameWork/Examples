@@ -12,7 +12,7 @@ set(GEN_DIRECTORY "../../../..")
 
 option(USE_CLANG_COMPILER_FEATURE                               "Use Clang Compiler"                                      ON)
 # Default micro of each platform. Declared before GEN_PreProject.cmake and project().
-option(STM32_F072_FEATURE                                       "MCU STM32F072"                                           ON )
+option(STM32_WB55_FEATURE                                       "MCU STM32WB55"                                           ON )
 option(ESP32_CLASSIC_FEATURE                                    "MCU ESP32"                                               ON )
 set(GEN_PROJECT_MCU_OPTIONS_DECLARED TRUE)
 
@@ -48,6 +48,11 @@ option(APPFLOW_FEATURE                                          "Application flo
 
 # The classic ESP32 has no USB peripheral.
 if("${TARGET}" STREQUAL "ESP32" AND ESP32_CLASSIC_FEATURE)
+  set(DIO_STREAMUSB_FEATURE                                     OFF CACHE BOOL "Data Input/Output Stream USB"                FORCE)
+endif()
+
+# STM32 USB CDC is wired only for NUCLEO-WB55.
+if("${TARGET}" STREQUAL "STM32" AND NOT STM32_WB55_FEATURE)
   set(DIO_STREAMUSB_FEATURE                                     OFF CACHE BOOL "Data Input/Output Stream USB"                FORCE)
 endif()
 

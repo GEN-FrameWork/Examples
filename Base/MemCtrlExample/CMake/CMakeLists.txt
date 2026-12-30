@@ -12,7 +12,7 @@ set(GEN_DIRECTORY "../../../..")
 
 option(USE_CLANG_COMPILER_FEATURE                               "Use Clang Compiler"                                      ON)
 # Default micro of each platform. Declared before GEN_PreProject.cmake and project().
-option(STM32_F072_FEATURE                                       "MCU STM32F072"                                           ON )
+option(STM32_WB55_FEATURE                                       "MCU STM32WB55"                                           ON )
 option(ESP32_CLASSIC_FEATURE                                    "MCU ESP32"                                               ON )
 set(GEN_PROJECT_MCU_OPTIONS_DECLARED TRUE)
 

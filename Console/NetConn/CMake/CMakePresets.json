@@ -23,6 +23,27 @@
       }
     },
     {
+      "name": "0-stm32",
+      "displayName": "0 - STM32",
+      "description": "Ninja, Debug, TARGET=STM32. Compilacion cruzada con arm-none-eabi-gcc del host donde se instalo el toolchain. GEN_PreProject selecciona Common/CMake/Toolchains/stm32.toolchain.cmake. Salida unica en Build/Microprocessors/STM32. El micro lo elige el CMakeLists del proyecto. Si se cambia de Windows a Linux/WSL, borrar esa cache. No reutiliza los numeros 8/9 de Android.",
+      "inherits": "gen-base-debug-ninja",
+      "binaryDir": "${sourceDir}/Build/Microprocessors/STM32",
+      "installDir": "${sourceDir}/Build/Microprocessors/STM32",
+      "cacheVariables": {
+        "TARGET": "STM32",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/Build/Microprocessors/STM32"
+      },
+      "vendor": {
+        "microsoft.com/VisualStudioSettings/CMake/1.0": {
+          "hostOS": [
+            "Windows",
+            "Linux"
+          ],
+          "intelliSenseMode": "linux-gcc-arm"
+        }
+      }
+    },
+    {
       "name": "1-windows-intel32",
       "displayName": "1 - Windows INTEL x32",
       "description": "Equivalente al perfil 01 del CMakeSettings.json: Ninja, Debug, TARGET=INTEL32, entorno MSVC x86 sobre host x64. Seleccionar 'Local Machine' en el dropdown Target System.",
@@ -212,29 +233,8 @@
       }
     },
     {
-      "name": "stm32",
-      "displayName": "STM32",
-      "description": "Ninja, Debug, TARGET=STM32. Compilacion cruzada con arm-none-eabi-gcc del host donde se instalo el toolchain. GEN_PreProject selecciona Common/CMake/Toolchains/stm32.toolchain.cmake. Salida unica en Build/Microprocessors/STM32. El micro lo elige el CMakeLists del proyecto. Si se cambia de Windows a Linux/WSL, borrar esa cache. No reutiliza los numeros 8/9 de Android.",
-      "inherits": "gen-base-debug-ninja",
-      "binaryDir": "${sourceDir}/Build/Microprocessors/STM32",
-      "installDir": "${sourceDir}/Build/Microprocessors/STM32",
-      "cacheVariables": {
-        "TARGET": "STM32",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/Build/Microprocessors/STM32"
-      },
-      "vendor": {
-        "microsoft.com/VisualStudioSettings/CMake/1.0": {
-          "hostOS": [
-            "Windows",
-            "Linux"
-          ],
-          "intelliSenseMode": "linux-gcc-arm"
-        }
-      }
-    },
-    {
-      "name": "esp32",
-      "displayName": "ESP32",
+      "name": "10-esp32",
+      "displayName": "10 - ESP32",
       "description": "Ninja, Debug, TARGET=ESP32. Compilacion cruzada con el compilador de ESP-IDF del host donde se instalo ESP_IDF_TOOLCHAIN. GEN_PreProject selecciona Common/CMake/Toolchains/esp32.toolchain.cmake. Salida unica en Build/Microprocessors/ESP32. El micro lo elige el CMakeLists del proyecto. Si se cambia de Windows a Linux/WSL, borrar esa cache.",
       "inherits": "gen-base-debug-ninja",
       "binaryDir": "${sourceDir}/Build/Microprocessors/ESP32",
@@ -254,6 +254,11 @@
     }
   ],
   "buildPresets": [
+    {
+      "name": "0-stm32",
+      "displayName": "0 - STM32",
+      "configurePreset": "0-stm32"
+    },
     {
       "name": "1-windows-intel32",
       "displayName": "1 - Windows INTEL x32",
@@ -290,17 +295,20 @@
       "configurePreset": "7-linux-rpi64"
     },
     {
-      "name": "stm32",
-      "displayName": "STM32",
-      "configurePreset": "stm32"
-    },
-    {
-      "name": "esp32",
-      "displayName": "ESP32",
-      "configurePreset": "esp32"
+      "name": "10-esp32",
+      "displayName": "10 - ESP32",
+      "configurePreset": "10-esp32"
     }
   ],
   "testPresets": [
+    {
+      "name": "0-stm32",
+      "displayName": "0 - STM32",
+      "configurePreset": "0-stm32",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
     {
       "name": "1-windows-intel32",
       "displayName": "1 - Windows INTEL x32",
@@ -358,17 +366,9 @@
       }
     },
     {
-      "name": "stm32",
-      "displayName": "STM32",
-      "configurePreset": "stm32",
-      "output": {
-        "outputOnFailure": true
-      }
-    },
-    {
-      "name": "esp32",
-      "displayName": "ESP32",
-      "configurePreset": "esp32",
+      "name": "10-esp32",
+      "displayName": "10 - ESP32",
+      "configurePreset": "10-esp32",
       "output": {
         "outputOnFailure": true
       }
