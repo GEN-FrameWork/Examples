@@ -308,6 +308,9 @@ class UI_CAMERAMONITOR : public APPFLOWGRAPHICS, public XFSMACHINE
     XDWORD                          Camera_GetCaptureFPS                    ();
     XDWORD                          Camera_GetCaptureWidth                  ();
     XDWORD                          Camera_GetCaptureHeight                 ();
+    XDWORD                          Camera_GetCaptureSourceWidth            ();
+    XDWORD                          Camera_GetCaptureSourceHeight           ();
+    bool                            Camera_ApplyCaptureClipping             ();
     int                             Camera_GetCaptureOrientCCW              ();
     XCHAR*                          Camera_ResolutionClassLabel             (XDWORD width, XDWORD height);
     bool                            Camera_FormatResolutionLabel            (XDWORD width, XDWORD height, XSTRING& out);

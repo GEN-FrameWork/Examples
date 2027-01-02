@@ -201,6 +201,12 @@ bool UI_CAMERAMONITOR_CFG::DoDefault()
   capture_height                        = UI_CAMERAMONITORCFG_CAPTURE_HEIGHT_DEFAULT;
   capture_allresolutions                = UI_CAMERAMONITORCFG_CAPTURE_ALLRESOLUTIONS_DEFAULT;
 
+  capture_clip_enable                   = UI_CAMERAMONITORCFG_CAPTURE_CLIP_ENABLE_DEFAULT;
+  capture_clip_x                        = UI_CAMERAMONITORCFG_CAPTURE_CLIP_X_DEFAULT;
+  capture_clip_y                        = UI_CAMERAMONITORCFG_CAPTURE_CLIP_Y_DEFAULT;
+  capture_clip_width                    = UI_CAMERAMONITORCFG_CAPTURE_CLIP_WIDTH_DEFAULT;
+  capture_clip_height                   = UI_CAMERAMONITORCFG_CAPTURE_CLIP_HEIGHT_DEFAULT;
+
   #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
   motion_enable                         = UI_CAMERAMONITORCFG_MOTION_ENABLE_DEFAULT;
   motion_interval_ms                    = UI_CAMERAMONITORCFG_MOTION_INTERVAL_MS_DEFAULT;
@@ -833,11 +839,14 @@ bool UI_CAMERAMONITOR_CFG::NormalizeCaptureValues()
       int cy = capture_clip_y;
       if(cx < 0) cx = 0;
       if(cy < 0) cy = 0;
+      if(cx > 7680) cx = 7680;
+      if(cy > 4320) cy = 4320;
 
-      if((cx + cw) > capture_width)  cx = capture_width - cw;
-      if((cy + ch) > capture_height) cy = capture_height - ch;
-      if(cx < 0) cx = 0;
-      if(cy < 0) cy = 0;
+      // Keep clip_x / clip_y as raw camera origin. Preferred width/height is the
+      // source request, but a ROI as large as that request must still be allowed
+      // to start at (clip_x, clip_y); Camera_OpenSelected opens a source that
+      // contains origin+size. Collapsing origin here made clip_x=300 / clip_y=200
+      // a no-op whenever clip_width/height matched the preferred capture size.
 
       if(cx != capture_clip_x) { capture_clip_x = cx; changed = true; }
       if(cy != capture_clip_y) { capture_clip_y = cy; changed = true; }

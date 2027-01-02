@@ -4506,27 +4506,22 @@ bool UI_CAMERAMONITOR::Camera_OpenSelected()
       XSTRING* cur = camera->GetConfig()->GetDeviceID();
       if(cur && !cur->Compare(cameraselectedid.Get(), true))
         {
-          const XDWORD want_w   = Camera_GetCaptureWidth();
-          const XDWORD want_h   = Camera_GetCaptureHeight();
+          const XDWORD want_w   = Camera_GetCaptureSourceWidth();
+          const XDWORD want_h   = Camera_GetCaptureSourceHeight();
           const XDWORD want_fps = Camera_GetCaptureFPS();
           const XDWORD have_w   = camera->GetConfig()->GetWidth();
           const XDWORD have_h   = camera->GetConfig()->GetHeight();
           const XDWORD have_fps = camera->GetConfig()->GetFPS();
           const bool output_ok = (!APPFLOW_CFG.GetCaptureClipEnable()) ? (want_w == camerawidth && want_h == cameraheight) : true;
-          const bool mode_ok = (want_w == have_w && want_h == have_h && want_fps == have_fps && output_ok);
+          // Clip may open a native mode larger than origin+size; keep it if the ROI still fits.
+          const bool size_ok = APPFLOW_CFG.GetCaptureClipEnable()
+                               ? (have_w >= want_w && have_h >= want_h)
+                               : (want_w == have_w && want_h == have_h);
+          const bool mode_ok = (size_ok && want_fps == have_fps && output_ok);
           if(mode_ok)
             {
               // Even on short-circuit, ensure ROI/clipping settings are applied.
-              camera->SetCaptureClippingEnabled(APPFLOW_CFG.GetCaptureClipEnable());
-              {
-                const int cx_i = APPFLOW_CFG.GetCaptureClipX();
-                const int cy_i = APPFLOW_CFG.GetCaptureClipY();
-                const XDWORD cx = (cx_i < 0) ? 0 : (XDWORD)cx_i;
-                const XDWORD cy = (cy_i < 0) ? 0 : (XDWORD)cy_i;
-                camera->SetCaptureClippingRect(cx, cy,
-                                                (XDWORD)APPFLOW_CFG.GetCaptureClipWidth(),
-                                                (XDWORD)APPFLOW_CFG.GetCaptureClipHeight());
-              }
+              Camera_ApplyCaptureClipping();
 
               if(combo_cameras && combo_cameras->GetText())
                 {
@@ -4549,6 +4544,8 @@ bool UI_CAMERAMONITOR::Camera_OpenSelected()
   Camera_Close();
 
   bool snapped_native = false;
+  XDWORD open_w = Camera_GetCaptureSourceWidth();
+  XDWORD open_h = Camera_GetCaptureSourceHeight();
   for(int open_try = 0; open_try < 2; open_try++)
     {
       // Owned for the life of `camera`: CreateCamera/SetConfig store a non-owning pointer.
@@ -4557,8 +4554,8 @@ bool UI_CAMERAMONITOR::Camera_OpenSelected()
 
       cameraconfig->SetType(DIOCAMERA_TYPE_USB_WEB);
       (*cameraconfig->GetDeviceID()) = cameraselectedid;
-      cameraconfig->SetWidth(Camera_GetCaptureWidth());
-      cameraconfig->SetHeight(Camera_GetCaptureHeight());
+      cameraconfig->SetWidth(open_w);
+      cameraconfig->SetHeight(open_h);
       cameraconfig->SetFPS(Camera_GetCaptureFPS());
       cameraconfig->SetPixelFormat(DIOCAMERA_PIXELFORMAT_RGB24);
 
@@ -4581,16 +4578,7 @@ bool UI_CAMERAMONITOR::Camera_OpenSelected()
         }
 
       // Apply capture clipping (ROI) before starting the capture thread.
-      camera->SetCaptureClippingEnabled(APPFLOW_CFG.GetCaptureClipEnable());
-      {
-        const int cx_i = APPFLOW_CFG.GetCaptureClipX();
-        const int cy_i = APPFLOW_CFG.GetCaptureClipY();
-        const XDWORD cx = (cx_i < 0) ? 0 : (XDWORD)cx_i;
-        const XDWORD cy = (cy_i < 0) ? 0 : (XDWORD)cy_i;
-        camera->SetCaptureClippingRect(cx, cy,
-                                        (XDWORD)APPFLOW_CFG.GetCaptureClipWidth(),
-                                        (XDWORD)APPFLOW_CFG.GetCaptureClipHeight());
-      }
+      Camera_ApplyCaptureClipping();
 
       if(!camera->Activate())
         {
@@ -4604,18 +4592,23 @@ bool UI_CAMERAMONITOR::Camera_OpenSelected()
         }
 
       // Prefer negotiated size from the backend (MF/V4L2 write it back into config).
-      const XDWORD requested_w = Camera_GetCaptureWidth();
-      const XDWORD requested_h = Camera_GetCaptureHeight();
+      const XDWORD requested_w = open_w;
+      const XDWORD requested_h = open_h;
       if(camera->GetConfig() && camera->GetConfig()->GetWidth() && camera->GetConfig()->GetHeight())
         {
           camerawidth  = camera->GetConfig()->GetWidth();
           cameraheight = camera->GetConfig()->GetHeight();
           if(camerawidth == requested_w && cameraheight == requested_h)
             {
-              // Honored: keep CFG/ini aligned with the live stream.
-              APPFLOW_CFG.SetCaptureWidth((int)camerawidth);
-              APPFLOW_CFG.SetCaptureHeight((int)cameraheight);
-              Camera_PersistCaptureCFG();
+              // Honored: keep CFG/ini aligned with the live stream. When clipping is
+              // on, width/height stay the preferred source; the ROI may need a larger
+              // native mode and must not rewrite [capture] width/height.
+              if(!APPFLOW_CFG.GetCaptureClipEnable())
+                {
+                  APPFLOW_CFG.SetCaptureWidth((int)camerawidth);
+                  APPFLOW_CFG.SetCaptureHeight((int)cameraheight);
+                  Camera_PersistCaptureCFG();
+                }
             }
            else
             {
@@ -4637,41 +4630,76 @@ bool UI_CAMERAMONITOR::Camera_OpenSelected()
       camera_orient_ccw = Camera_GetCaptureOrientCCW();
 
       // First successful open: if preferred WxH is not a native mode, snap to closest and reopen once.
+      // With clipping, also reopen when the live frame cannot contain clip origin+size.
       if(open_try == 0 && !snapped_native)
         {
           XVECTOR<DIOCAMERARESOLUTION*> modes;
           bool need_reopen = false;
           if(Camera_CollectResolutions(modes) && modes.GetSize())
             {
-              bool found = false;
-              for(XDWORD i = 0; i < modes.GetSize(); i++)
+              if(APPFLOW_CFG.GetCaptureClipEnable())
                 {
-                  DIOCAMERARESOLUTION* r = modes.Get(i);
-                  if(!r) continue;
-                  if(r->GetWidth() == camerawidth && r->GetHeight() == cameraheight) { found = true; break; }
+                  const XDWORD need_w = Camera_GetCaptureSourceWidth();
+                  const XDWORD need_h = Camera_GetCaptureSourceHeight();
+                  if(camerawidth < need_w || cameraheight < need_h)
+                    {
+                      DIOCAMERARESOLUTION* best = NULL;
+                      XQWORD bestpx = (XQWORD)-1;
+                      DIOCAMERARESOLUTION* largest = modes.Get(0);
+                      XQWORD largestpx = 0;
+                      for(XDWORD i = 0; i < modes.GetSize(); i++)
+                        {
+                          DIOCAMERARESOLUTION* r = modes.Get(i);
+                          if(!r) continue;
+                          const XQWORD px = (XQWORD)r->GetWidth() * (XQWORD)r->GetHeight();
+                          if(px > largestpx) { largestpx = px; largest = r; }
+                          if(r->GetWidth() < need_w || r->GetHeight() < need_h) continue;
+                          if(!best || px < bestpx) { best = r; bestpx = px; }
+                        }
+                      if(!best) best = largest;
+                      if(best && (best->GetWidth() != camerawidth || best->GetHeight() != cameraheight))
+                        {
+                          camerawidth  = best->GetWidth();
+                          cameraheight = best->GetHeight();
+                          open_w = camerawidth;
+                          open_h = cameraheight;
+                          need_reopen = true;
+                          snapped_native = true;
+                        }
+                    }
                 }
-              if(!found)
+               else
                 {
-                  DIOCAMERARESOLUTION* best = modes.Get(0);
-                  const XQWORD prefer = (XQWORD)camerawidth * (XQWORD)cameraheight;
-                  XQWORD bestdelta = (XQWORD)-1;
+                  bool found = false;
                   for(XDWORD i = 0; i < modes.GetSize(); i++)
                     {
                       DIOCAMERARESOLUTION* r = modes.Get(i);
                       if(!r) continue;
-                      const XQWORD px = (XQWORD)r->GetWidth() * (XQWORD)r->GetHeight();
-                      const XQWORD d  = (px > prefer) ? (px - prefer) : (prefer - px);
-                      if(d < bestdelta) { bestdelta = d; best = r; }
+                      if(r->GetWidth() == camerawidth && r->GetHeight() == cameraheight) { found = true; break; }
                     }
-                  if(best && (best->GetWidth() != camerawidth || best->GetHeight() != cameraheight))
+                  if(!found)
                     {
-                      camerawidth  = best->GetWidth();
-                      cameraheight = best->GetHeight();
-                      APPFLOW_CFG.SetCaptureWidth((int)camerawidth);
-                      APPFLOW_CFG.SetCaptureHeight((int)cameraheight);
-                      Camera_PersistCaptureCFG();
-                      need_reopen = true;
-                      snapped_native = true;
+                      DIOCAMERARESOLUTION* best = modes.Get(0);
+                      const XQWORD prefer = (XQWORD)camerawidth * (XQWORD)cameraheight;
+                      XQWORD bestdelta = (XQWORD)-1;
+                      for(XDWORD i = 0; i < modes.GetSize(); i++)
+                        {
+                          DIOCAMERARESOLUTION* r = modes.Get(i);
+                          if(!r) continue;
+                          const XQWORD px = (XQWORD)r->GetWidth() * (XQWORD)r->GetHeight();
+                          const XQWORD d  = (px > prefer) ? (px - prefer) : (prefer - px);
+                          if(d < bestdelta) { bestdelta = d; best = r; }
+                        }
+                      if(best && (best->GetWidth() != camerawidth || best->GetHeight() != cameraheight))
+                        {
+                          camerawidth  = best->GetWidth();
+                          cameraheight = best->GetHeight();
+                          APPFLOW_CFG.SetCaptureWidth((int)camerawidth);
+                          APPFLOW_CFG.SetCaptureHeight((int)cameraheight);
+                          Camera_PersistCaptureCFG();
+                          need_reopen = true;
+                          snapped_native = true;
+                        }
                     }
                 }
             }
@@ -4983,6 +5011,88 @@ XDWORD UI_CAMERAMONITOR::Camera_GetCaptureHeight()
   int h = APPFLOW_CFG.GetCaptureHeight();
   if(h < 120) h = UI_CAMERAMONITOR_CAM_DEFAULT_HEIGHT;
   return (XDWORD)h;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         XDWORD UI_CAMERAMONITOR::Camera_GetCaptureSourceWidth()
+* @brief      Source capture width. With clipping, at least clip_x + clip_width.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+XDWORD UI_CAMERAMONITOR::Camera_GetCaptureSourceWidth()
+{
+  XDWORD w = Camera_GetCaptureWidth();
+
+  #ifdef DIO_CAMERA_ACTIVE
+  if(APPFLOW_CFG.GetCaptureClipEnable())
+    {
+      const int cx_i = APPFLOW_CFG.GetCaptureClipX();
+      const XDWORD cx = (cx_i < 0) ? 0 : (XDWORD)cx_i;
+      const XDWORD cw = (XDWORD)APPFLOW_CFG.GetCaptureClipWidth();
+      if(cw && ((cx + cw) > w)) w = cx + cw;
+    }
+  #endif
+
+  return w;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         XDWORD UI_CAMERAMONITOR::Camera_GetCaptureSourceHeight()
+* @brief      Source capture height. With clipping, at least clip_y + clip_height.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+XDWORD UI_CAMERAMONITOR::Camera_GetCaptureSourceHeight()
+{
+  XDWORD h = Camera_GetCaptureHeight();
+
+  #ifdef DIO_CAMERA_ACTIVE
+  if(APPFLOW_CFG.GetCaptureClipEnable())
+    {
+      const int cy_i = APPFLOW_CFG.GetCaptureClipY();
+      const XDWORD cy = (cy_i < 0) ? 0 : (XDWORD)cy_i;
+      const XDWORD ch = (XDWORD)APPFLOW_CFG.GetCaptureClipHeight();
+      if(ch && ((cy + ch) > h)) h = cy + ch;
+    }
+  #endif
+
+  return h;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool UI_CAMERAMONITOR::Camera_ApplyCaptureClipping()
+* @brief      Applies [capture] clip_enable / clip_x / clip_y / clip_width / clip_height.
+* @ingroup    EXAMPLES
+*
+*---------------------------------------------------------------------------------------------------------------------*/
+bool UI_CAMERAMONITOR::Camera_ApplyCaptureClipping()
+{
+  #ifdef DIO_CAMERA_ACTIVE
+
+  if(!camera) return false;
+
+  camera->SetCaptureClippingEnabled(APPFLOW_CFG.GetCaptureClipEnable());
+
+  const int cx_i = APPFLOW_CFG.GetCaptureClipX();
+  const int cy_i = APPFLOW_CFG.GetCaptureClipY();
+  const XDWORD cx = (cx_i < 0) ? 0 : (XDWORD)cx_i;
+  const XDWORD cy = (cy_i < 0) ? 0 : (XDWORD)cy_i;
+  camera->SetCaptureClippingRect(cx, cy,
+                                  (XDWORD)APPFLOW_CFG.GetCaptureClipWidth(),
+                                  (XDWORD)APPFLOW_CFG.GetCaptureClipHeight());
+  return true;
+
+  #else
+
+  return false;
+
+  #endif
 }
 
 
